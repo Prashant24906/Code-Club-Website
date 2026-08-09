@@ -8,16 +8,9 @@ import { Brain, Trophy, Clock, Users, Play, Crown, Timer } from "lucide-react"
 import { ParticleBackground } from "@/components/layout/particle-background"
 import { Navbar } from "@/components/layout/navbar"
 import { PageHero } from "@/components/layout/page-hero"
-import { useCachedQuizzes, type Quiz } from "@/lib/cache/data-cache"
+import { useCachedQuizzes, useQuizResultsCache, type Quiz, type QuizResult } from "@/lib/cache/data-cache"
 
-type LeaderboardEntry = {
-  _id: string
-  name: string
-  score: number
-  total: number
-  timeTaken: number
-  completedAt: string
-}
+
 
 function formatTime(seconds: number) {
   const m = Math.floor(seconds / 60)
@@ -39,9 +32,13 @@ export default function QuizPage() {
   const [selectedQuiz, setSelectedQuiz] = useState<Quiz | null>(null)
   const [userAnswers, setUserAnswers] = useState<number[]>([])
   const [score, setScore] = useState<number>(0)
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
-  const [leaderboardLoading, setLeaderboardLoading] = useState(false)
   const [myRank, setMyRank] = useState<number | null>(null)
+
+  // Leaderboard from cache
+  const currentQuizId = selectedQuiz?._id || selectedQuiz?.id || ""
+  const { results: cachedLeaderboard, prefetch: prefetchLeaderboard, refresh: refreshLeaderboard } = useQuizResultsCache(currentQuizId)
+  const leaderboard: QuizResult[] = cachedLeaderboard ?? []
+  const leaderboardLoading = showResults && cachedLeaderboard === null
 
   // Timer
   const [elapsed, setElapsed] = useState(0)
@@ -80,17 +77,11 @@ export default function QuizPage() {
     return () => { if (timerRef.current) clearInterval(timerRef.current) }
   }, [showQuiz])
 
-  const fetchLeaderboard = useCallback(async (quizId: string) => {
-    setLeaderboardLoading(true)
-    try {
-      const res = await fetch(`/api/quiz-results?quizId=${quizId}`)
-      const data = await res.json()
-      setLeaderboard(data)
-    } catch { }
-    setLeaderboardLoading(false)
-  }, [])
+
 
   const handleStartQuiz = () => {
+    // Pre-warm the leaderboard while the user is answering questions
+    prefetchLeaderboard()
     setShowRegistration(false)
     setShowQuiz(true)
     setCurrentQuestion(0)
@@ -119,7 +110,7 @@ export default function QuizPage() {
       setShowResults(true)
       setShowQuiz(false)
 
-      // Submit result
+      // Submit result then refresh the leaderboard cache (force=true to include new entry)
       const quizId = selectedQuiz._id || selectedQuiz.id || ""
       try {
         await fetch("/api/quiz-results", {
@@ -136,8 +127,8 @@ export default function QuizPage() {
         })
       } catch { }
 
-      // Fetch updated leaderboard
-      await fetchLeaderboard(quizId)
+      // Force-refresh so the user's new entry appears in the leaderboard
+      await refreshLeaderboard()
 
       // Find my rank (after re-fetch so my entry is included)
       // rank is determined by position in sorted leaderboard
@@ -170,7 +161,6 @@ export default function QuizPage() {
     setShowRegistration(false)
     setSelectedQuiz(null)
     setRegName("")
-    setLeaderboard([])
     setMyRank(null)
     setElapsed(0)
   }

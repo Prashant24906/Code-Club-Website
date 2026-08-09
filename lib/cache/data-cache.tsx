@@ -74,6 +74,15 @@ export type Quiz = {
   questions: { id: string; text: string; options: { id: string; text: string; isCorrect: boolean }[] }[]
 }
 
+export type QuizResult = {
+  _id: string
+  name: string
+  score: number
+  total: number
+  timeTaken: number
+  completedAt: string
+}
+
 // ── Cache state shape ──────────────────────────────────────────────────────────
 
 type CacheEntry<T> = { data: T; fetchedAt: number } | null
@@ -91,6 +100,8 @@ interface DataCache {
   upcomingEvents: CacheEntry<EventsPage>
   pastEvents: CacheEntry<EventsPage>
   quizzes: CacheEntry<Quiz[]>
+  /** Per-quiz leaderboard cache, keyed by quizId */
+  quizResults: Record<string, CacheEntry<QuizResult[]>>
 }
 
 interface DataCacheContextValue {
@@ -116,6 +127,7 @@ const EMPTY_CACHE: DataCache = {
   upcomingEvents: null,
   pastEvents: null,
   quizzes: null,
+  quizResults: {},
 }
 
 // ── Provider ───────────────────────────────────────────────────────────────────
@@ -283,3 +295,49 @@ export function useCachedQuizzes(): Quiz[] | null {
   const { cache } = useDataCache()
   return isFresh(cache.quizzes) ? cache.quizzes.data : null
 }
+
+/**
+ * Quiz results (leaderboard) cache — keyed by quizId.
+ *
+ * Usage:
+ *   const { results, prefetch, refresh } = useQuizResultsCache(quizId)
+ *
+ *  - Call `prefetch()` when the user starts the quiz (pre-warms the leaderboard).
+ *  - Call `refresh()` after submitting the result (forces a fresh fetch so the
+ *    user's new entry is included in the leaderboard they see).
+ */
+export function useQuizResultsCache(quizId: string) {
+  const { cache, setCache } = useDataCache()
+
+  const entry = quizId ? cache.quizResults[quizId] : null
+  const results: QuizResult[] | null = isFresh(entry ?? null) ? (entry as { data: QuizResult[]; fetchedAt: number }).data : null
+
+  const fetchResults = useCallback(async (force = false) => {
+    if (!quizId) return
+    const current = cache.quizResults[quizId]
+    if (!force && isFresh(current ?? null)) return // already fresh, skip
+
+    try {
+      const res = await fetch(`/api/quiz-results?quizId=${quizId}`)
+      const data: QuizResult[] = await res.json()
+      setCache((prev) => ({
+        ...prev,
+        quizResults: {
+          ...prev.quizResults,
+          [quizId]: { data, fetchedAt: Date.now() },
+        },
+      }))
+    } catch {
+      // silently ignore — the quiz page falls back to its own leaderboard state
+    }
+  }, [quizId, cache.quizResults, setCache])
+
+  /** Pre-warm: call when the user starts the quiz */
+  const prefetch = useCallback(() => fetchResults(false), [fetchResults])
+
+  /** Force-refresh: call after submitting a result to get updated data */
+  const refresh = useCallback(() => fetchResults(true), [fetchResults])
+
+  return { results, prefetch, refresh }
+}
+
