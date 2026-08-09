@@ -242,66 +242,111 @@ export default function QuizPage() {
 
             {/* ── Landing / quiz list ──────────────────────────────────── */}
             {!showRegistration && !showQuiz && !showResults && !selectedQuiz && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-                <div className="glass-card rounded-2xl p-8">
-                  <h3 className="text-2xl font-bold mb-6 text-foreground">Ready to Test Your Knowledge?</h3>
-                  <div className="space-y-4 mb-8">
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 items-start">
+
+                {/* Left: feature highlights */}
+                <div className="lg:col-span-2 glass-card rounded-2xl p-8 sticky top-28">
+                  <h3 className="text-2xl font-bold mb-2 text-foreground">Test Your Knowledge</h3>
+                  <p className="text-muted-foreground text-sm mb-8">Pick a quiz from the list and compete for the top spot on the leaderboard.</p>
+                  <div className="space-y-5">
                     {[
-                      { icon: Clock, text: "Timed — every second counts" },
-                      { icon: Brain, text: "Multiple choice questions" },
-                      { icon: Trophy, text: "Instant results and feedback" },
-                      { icon: Users, text: "Live leaderboard after quiz" },
-                    ].map(({ icon: Icon, text }) => (
-                      <div key={text} className="flex items-center space-x-3">
-                        <Icon className="h-5 w-5 text-purple-400 shrink-0" />
-                        <span className="text-foreground">{text}</span>
+                      { icon: Clock,  text: "Timed",       sub: "Every second counts toward your rank" },
+                      { icon: Brain,  text: "MCQ Format",  sub: "Multiple-choice questions" },
+                      { icon: Trophy, text: "Results",     sub: "Instant score after you finish" },
+                      { icon: Users,  text: "Leaderboard", sub: "See how you compare to others" },
+                    ].map(({ icon: Icon, text, sub }) => (
+                      <div key={text} className="flex items-start gap-3">
+                        <div
+                          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+                          style={{ background: "rgba(168,85,247,0.15)", border: "1px solid rgba(168,85,247,0.25)" }}
+                        >
+                          <Icon className="h-4 w-4 text-purple-400" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-foreground">{text}</p>
+                          <p className="text-xs text-muted-foreground">{sub}</p>
+                        </div>
                       </div>
                     ))}
                   </div>
-                  <Button
-                    onClick={() => {
-                      if (quizzes.length > 0) {
-                        setSelectedQuiz(quizzes[0])
-                        setShowRegistration(true)
-                      }
-                    }}
-                    disabled={loading || quizzes.length === 0}
-                    className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg transition-shadow"
-                  >
-                    <Play className="h-4 w-4 mr-2" />
-                    {loading ? "Loading quizzes…" : quizzes.length === 0 ? "No quizzes available" : "Start Quiz"}
-                  </Button>
                 </div>
 
-                <div className="glass-card rounded-2xl p-8">
-                  <h4 className="text-xl font-bold mb-4 text-foreground">Sample Question</h4>
-                  <div className="bg-black/20 rounded-lg p-4 mb-4">
-                    <p className="text-lg mb-4 text-foreground">What does HTML stand for?</p>
-                    <div className="space-y-2">
-                      {[
-                        "Hyper Text Markup Language",
-                        "High Tech Modern Language",
-                        "Home Tool Markup Language",
-                        "Hyperlink and Text Markup Language",
-                      ].map((option, index) => (
-                        <div
-                          key={index}
-                          className={`p-3 rounded-lg transition-colors ${
-                            index === 0
-                              ? "bg-purple-600/20 border border-purple-500/50"
-                              : "bg-white/5"
-                          }`}
-                        >
-                          <span className="text-foreground">
-                            {String.fromCharCode(65 + index)}. {option}
-                          </span>
-                        </div>
-                      ))}
+                {/* Right: quiz cards */}
+                <div className="lg:col-span-3 space-y-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-lg font-bold text-foreground">
+                      Available Quizzes
+                      {!loading && (
+                        <span className="ml-2 text-sm font-normal text-muted-foreground">
+                          ({quizzes.length})
+                        </span>
+                      )}
+                    </h4>
+                  </div>
+
+                  {loading && (
+                    <div className="glass-card rounded-2xl p-12 text-center">
+                      <div className="w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                      <p className="text-muted-foreground text-sm">Loading quizzes…</p>
                     </div>
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    Click &quot;Start Quiz&quot; to begin the latest quiz!
-                  </div>
+                  )}
+
+                  {!loading && quizzes.length === 0 && (
+                    <div className="glass-card rounded-2xl p-12 text-center">
+                      <Brain className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+                      <p className="font-semibold text-foreground mb-1">No quizzes available</p>
+                      <p className="text-muted-foreground text-sm">Check back later — an admin will publish quizzes soon.</p>
+                    </div>
+                  )}
+
+                  {!loading && quizzes.map((quiz, idx) => (
+                    <div
+                      key={quiz._id || quiz.id}
+                      className="glass-card rounded-2xl p-6 border border-white/5 hover:border-purple-500/30 transition-all duration-200 group"
+                    >
+                      <div className="flex items-start gap-4">
+                        {/* Number badge */}
+                        <div
+                          className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 font-black text-lg"
+                          style={{ background: "rgba(168,85,247,0.15)", border: "1px solid rgba(168,85,247,0.3)", color: "#a855f7" }}
+                        >
+                          {idx + 1}
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <h5 className="font-bold text-foreground text-base group-hover:text-purple-300 transition-colors truncate">
+                            {quiz.title}
+                          </h5>
+                          {quiz.description && (
+                            <p className="text-sm text-muted-foreground mt-0.5 line-clamp-2">{quiz.description}</p>
+                          )}
+                          <div className="flex items-center gap-3 mt-2">
+                            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                              <Brain className="h-3 w-3" />
+                              {quiz.questions.length} question{quiz.questions.length !== 1 ? "s" : ""}
+                            </span>
+                            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                              <Clock className="h-3 w-3" />
+                              Timed
+                            </span>
+                          </div>
+                        </div>
+
+                        <Button
+                          onClick={() => {
+                            setSelectedQuiz(quiz)
+                            setShowRegistration(true)
+                          }}
+                          disabled={quiz.questions.length === 0}
+                          size="sm"
+                          className="shrink-0 bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg hover:shadow-purple-500/20 transition-all"
+                        >
+                          <Play className="h-3.5 w-3.5 mr-1.5" />
+                          Start
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
