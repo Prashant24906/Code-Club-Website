@@ -1,11 +1,11 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
-import { AdminNavbar } from "@/components/admin-navbar"
-import { ParticleBackground } from "@/components/particle-background"
+import { AdminNavbar } from "@/components/admin/admin-navbar"
+import { ParticleBackground } from "@/components/layout/particle-background"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
   AlertDialog,
@@ -21,8 +21,8 @@ import { useDropzone } from "react-dropzone"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { CalendarIcon, X } from "lucide-react"
-import ImageCropperDialog from "@/components/image-cropper-dialog"
-import { EventType } from "@/lib/types"
+import ImageCropperDialog from "@/components/admin/image-cropper-dialog"
+import { EventType } from "@/types"
 
 export default function EventsAdminPage() {
   type EventImageRatio = "square" | "portrait"

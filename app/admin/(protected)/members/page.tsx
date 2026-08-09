@@ -1,6 +1,6 @@
-"use client"
-import AdminNavbar from "@/components/admin-navbar"
-import { ParticleBackground } from "@/components/particle-background"
+﻿"use client"
+import AdminNavbar from "@/components/admin/admin-navbar"
+import { ParticleBackground } from "@/components/layout/particle-background"
 import { useDropzone } from "react-dropzone"
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import ImageCropperDialog from "@/components/image-cropper-dialog"
+import ImageCropperDialog from "@/components/admin/image-cropper-dialog"
 import Link from "next/link"
 
 import { useEffect, useState, useMemo } from "react"

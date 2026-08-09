@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
-import { connectDB } from "@/lib/mongodb";
+﻿import { NextRequest, NextResponse } from "next/server";
+import { connectDB } from "@/lib/db/mongodb";
 import Community from "@/models/community";
-import { checkAuth } from "@/lib/auth-check";
+import { checkAuth } from "@/lib/auth/auth-check";
 
 // Seed data to pre-populate if collection is empty
 const SEED_COMMUNITIES = [

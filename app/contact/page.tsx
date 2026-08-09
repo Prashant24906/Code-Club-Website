@@ -1,7 +1,7 @@
-import { Navbar } from "@/components/navbar";
-import { Contact } from "@/components/contact";
-import { ParticleBackground } from "@/components/particle-background";
-import { PageHero } from "@/components/page-hero";
+﻿import { Navbar } from "@/components/layout/navbar";
+import { Contact } from "@/components/sections/contact";
+import { ParticleBackground } from "@/components/layout/particle-background";
+import { PageHero } from "@/components/layout/page-hero";
 
 export const metadata = {
   title: "Contact | CoDE Club",

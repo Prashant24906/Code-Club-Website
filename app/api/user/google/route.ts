@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
-import { connectDB } from "@/lib/mongodb";
+﻿import { NextRequest, NextResponse } from "next/server";
+import { connectDB } from "@/lib/db/mongodb";
 import User from "@/models/user";
-import { signUserToken } from "@/lib/user-jwt";
+import { signUserToken } from "@/lib/auth/user-jwt";
 
 export async function POST(req: NextRequest) {
   try {

@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useState } from "react"
-import AdminNavbar from "@/components/admin-navbar"
-import { ParticleBackground } from "@/components/particle-background"
+import AdminNavbar from "@/components/admin/admin-navbar"
+import { ParticleBackground } from "@/components/layout/particle-background"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"

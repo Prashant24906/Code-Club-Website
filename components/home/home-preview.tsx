@@ -11,10 +11,10 @@ import {
   Loader2,
   type LucideIcon,
 } from "lucide-react"
-import { useCachedEvents, useCachedCommunities, useCachedMembersLeadership } from "@/lib/data-cache"
-import SpotlightCard from './ui/spotlight-card';
-import BorderGlow from './ui/Border-glow';
-import ElectricBorder from "./ElectricBorder"
+import { useCachedEvents, useCachedCommunities, useCachedMembersLeadership } from "@/lib/cache/data-cache"
+import SpotlightCard from '../ui/spotlight-card';
+import BorderGlow from '../ui/BorderGlow';
+import ElectricBorder from "../shared/ElectricBorder"
 
 gsap.registerPlugin(ScrollTrigger)
 

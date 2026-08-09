@@ -6,9 +6,9 @@ import Link from "next/link"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { Calendar, MapPin, Clock, ChevronLeft, ChevronRight, Loader2 } from "lucide-react"
-import { Markdown } from "@/components/ui/markdown"
-import { useCachedEvents } from "@/lib/data-cache"
-import ElectricBorder from "./ElectricBorder"
+import { Markdown } from "../ui/markdown"
+import { useCachedEvents } from "@/lib/cache/data-cache"
+import ElectricBorder from "../shared/ElectricBorder"
 
 gsap.registerPlugin(ScrollTrigger)
 

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { connectDB } from "@/lib/mongodb";
+import { connectDB } from "@/lib/db/mongodb";
 import Registration from "@/models/registration";
 import Event from "@/models/events";
-import { checkAuth } from "@/lib/auth-check";
+import { checkAuth } from "@/lib/auth/auth-check";
 
 export async function GET(
   req: NextRequest,

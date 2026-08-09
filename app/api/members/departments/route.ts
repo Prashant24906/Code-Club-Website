@@ -1,4 +1,4 @@
-import { connectDB } from "@/lib/mongodb";
+﻿import { connectDB } from "@/lib/db/mongodb";
 import Member from "@/models/members";
 
 // Fixed display order — departments outside this list are appended alphabetically

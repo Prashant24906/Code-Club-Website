@@ -1,5 +1,5 @@
-import { v2 as cloudinary } from "cloudinary";
-import { checkAuth } from "@/lib/auth-check";
+﻿import { v2 as cloudinary } from "cloudinary";
+import { checkAuth } from "@/lib/auth/auth-check";
 
 export async function POST(request: Request) {
   const authErr = await checkAuth();

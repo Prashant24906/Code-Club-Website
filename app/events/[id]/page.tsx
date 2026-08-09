@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { connectDB } from "@/lib/mongodb";
+import { connectDB } from "@/lib/db/mongodb";
 import Event from "@/models/events";
-import { Navbar } from "@/components/navbar";
-import { ParticleBackground } from "@/components/particle-background";
-import { EventDetailsClient } from "@/components/EventDetailsClient";
+import { Navbar } from "@/components/layout/navbar";
+import { ParticleBackground } from "@/components/layout/particle-background";
+import { EventDetailsClient } from "@/components/events/EventDetailsClient";
 
 interface Props {
   params: Promise<{ id: string }>;

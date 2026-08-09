@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 import { Toaster } from "sonner"
 import React from "react"
-import { DataCacheProvider } from "@/lib/data-cache"
+import { DataCacheProvider } from "@/lib/cache/data-cache"
 import { GoogleOAuthProvider } from "@react-oauth/google"
 
 export default function Providers({ children }: { children: React.ReactNode }) {

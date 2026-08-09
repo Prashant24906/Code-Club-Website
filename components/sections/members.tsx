@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Users, UserX } from "lucide-react";
-import { useCachedMembersByDept } from "@/lib/data-cache";
-import OptionWheel from "./OptionWheel";
-import LineSideBar from "./LineSideBar";
+import { useCachedMembersByDept } from "@/lib/cache/data-cache";
+import OptionWheel from "../shared/OptionWheel";
+import LineSideBar from "../shared/LineSideBar";
 
 gsap.registerPlugin(ScrollTrigger);
 

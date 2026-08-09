@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { gsap } from "gsap"
 import { useState, useEffect, useRef } from "react"
@@ -7,8 +7,8 @@ import { Card } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { Settings, Users, Calendar, BarChart3, Shield, Eye, EyeOff, Save, MessageCircle, UserCircle2 } from "lucide-react"
 import Link from "next/link"
-import { ParticleBackground } from "@/components/particle-background"
-import { AdminNavbar } from "@/components/admin-navbar"
+import { ParticleBackground } from "@/components/layout/particle-background"
+import { AdminNavbar } from "@/components/admin/admin-navbar"
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { toast } from "sonner"
 

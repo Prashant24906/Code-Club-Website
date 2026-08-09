@@ -1,9 +1,9 @@
 "use client";
 import { useState, useRef, ReactNode, MouseEvent } from "react";
 import { TiLocationArrow } from "react-icons/ti";
-import AnimatedTitle from "./AnimatedTitle";
+import AnimatedTitle from "../shared/AnimatedTitle";
 import Link from "next/link";
-import { isImageUrl } from "@/lib/videoSrc";
+import { isImageUrl } from "../../lib/videoSrc";
 
 interface BentoTiltProps {
   children: ReactNode;

@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useRef, useEffect, useState } from "react"
 import { gsap } from "gsap"
@@ -8,7 +8,7 @@ import {
   Zap, Shield, BookOpen, Rocket, ExternalLink, Sparkles,
   type LucideIcon,
 } from "lucide-react"
-import { useCachedCommunities, useDataCache } from "@/lib/data-cache"
+import { useCachedCommunities, useDataCache } from "@/lib/cache/data-cache"
 
 gsap.registerPlugin(ScrollTrigger)
 

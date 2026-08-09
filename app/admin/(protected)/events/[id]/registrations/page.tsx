@@ -4,8 +4,8 @@ import { useEffect, useState, use, useCallback } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
-import { AdminNavbar } from "@/components/admin-navbar"
-import { ParticleBackground } from "@/components/particle-background"
+import { AdminNavbar } from "@/components/admin/admin-navbar"
+import { ParticleBackground } from "@/components/layout/particle-background"
 import { Loader2, Download, ChevronLeft, Trash2 } from "lucide-react"
 
 type Teammate = { name: string; email: string; phone: string }

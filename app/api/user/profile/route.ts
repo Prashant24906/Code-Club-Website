@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
-import { verifyUserToken } from "@/lib/user-jwt";
-import { connectDB } from "@/lib/mongodb";
+﻿import { NextRequest, NextResponse } from "next/server";
+import { verifyUserToken } from "@/lib/auth/user-jwt";
+import { connectDB } from "@/lib/db/mongodb";
 import User from "@/models/user";
 
 // GET — return full profile for current user

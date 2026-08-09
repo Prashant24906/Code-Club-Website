@@ -1,11 +1,11 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
-import { AdminNavbar } from "@/components/admin-navbar"
-import { ParticleBackground } from "@/components/particle-background"
+import { AdminNavbar } from "@/components/admin/admin-navbar"
+import { ParticleBackground } from "@/components/layout/particle-background"
 
 type Option = { id: string; text: string; isCorrect: boolean }
 type Question = { id: string; text: string; options: Option[] }

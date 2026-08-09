@@ -1,13 +1,13 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect, useRef, useCallback } from "react"
 import { gsap } from "gsap"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Brain, Trophy, Clock, Users, Play, Medal, Crown, Timer } from "lucide-react"
-import { ParticleBackground } from "@/components/particle-background"
-import { Navbar } from "@/components/navbar"
-import { PageHero } from "@/components/page-hero"
+import { ParticleBackground } from "@/components/layout/particle-background"
+import { Navbar } from "@/components/layout/navbar"
+import { PageHero } from "@/components/layout/page-hero"
 
 type Option = { id: string; text: string; isCorrect: boolean }
 type Question = { id: string; text: string; options: Option[] }

@@ -1,4 +1,4 @@
-import { connectDB } from "@/lib/mongodb";
+﻿import { connectDB } from "@/lib/db/mongodb";
 import QuizResult from "@/models/quiz-result";
 
 // POST /api/quiz-results — save a quiz attempt

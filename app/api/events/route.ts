@@ -1,6 +1,6 @@
-import { connectDB } from "@/lib/mongodb";
+﻿import { connectDB } from "@/lib/db/mongodb";
 import Event from "@/models/events";
-import { checkAuth } from "@/lib/auth-check";
+import { checkAuth } from "@/lib/auth/auth-check";
 
 export async function GET(request: Request) {
   await connectDB();
