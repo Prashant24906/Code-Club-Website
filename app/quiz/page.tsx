@@ -1,17 +1,15 @@
-﻿"use client"
+"use client"
 
 import { useState, useEffect, useRef, useCallback } from "react"
 import { gsap } from "gsap"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Brain, Trophy, Clock, Users, Play, Medal, Crown, Timer } from "lucide-react"
+import { Brain, Trophy, Clock, Users, Play, Crown, Timer } from "lucide-react"
 import { ParticleBackground } from "@/components/layout/particle-background"
 import { Navbar } from "@/components/layout/navbar"
 import { PageHero } from "@/components/layout/page-hero"
+import { useCachedQuizzes, type Quiz } from "@/lib/cache/data-cache"
 
-type Option = { id: string; text: string; isCorrect: boolean }
-type Question = { id: string; text: string; options: Option[] }
-type Quiz = { _id?: string; id?: string; title: string; description?: string; questions: Question[] }
 type LeaderboardEntry = {
   _id: string
   name: string
@@ -33,11 +31,14 @@ export default function QuizPage() {
   const [showQuiz, setShowQuiz] = useState(false)
   const [currentQuestion, setCurrentQuestion] = useState(0)
   const [showResults, setShowResults] = useState(false)
-  const [quizzes, setQuizzes] = useState<Quiz[]>([])
+  // Quizzes from cache — no dedicated fetch needed
+  const cachedQuizzes = useCachedQuizzes()
+  const quizzes: Quiz[] = cachedQuizzes ?? []
+  const loading = cachedQuizzes === null
+
   const [selectedQuiz, setSelectedQuiz] = useState<Quiz | null>(null)
   const [userAnswers, setUserAnswers] = useState<number[]>([])
   const [score, setScore] = useState<number>(0)
-  const [loading, setLoading] = useState<boolean>(false)
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
   const [leaderboardLoading, setLeaderboardLoading] = useState(false)
   const [myRank, setMyRank] = useState<number | null>(null)
@@ -56,27 +57,6 @@ export default function QuizPage() {
       .then((r) => r.json())
       .then((data) => setQuizEnabled(data.quizEnabled ?? false))
       .catch(() => setQuizEnabled(false))
-  }, [])
-
-  useEffect(() => {
-    async function fetchQuizzes() {
-      setLoading(true)
-      try {
-        const res = await fetch("/api/quiz")
-        const data = await res.json()
-        setQuizzes(
-          data.reverse().map((q: any) => ({
-            _id: q._id,
-            id: q._id || q.id,
-            title: q.title,
-            description: q.description,
-            questions: q.questions || [],
-          }))
-        )
-      } catch {}
-      setLoading(false)
-    }
-    fetchQuizzes()
   }, [])
 
   useEffect(() => {
@@ -106,7 +86,7 @@ export default function QuizPage() {
       const res = await fetch(`/api/quiz-results?quizId=${quizId}`)
       const data = await res.json()
       setLeaderboard(data)
-    } catch {}
+    } catch { }
     setLeaderboardLoading(false)
   }, [])
 
@@ -154,7 +134,7 @@ export default function QuizPage() {
             timeTaken,
           }),
         })
-      } catch {}
+      } catch { }
 
       // Fetch updated leaderboard
       await fetchLeaderboard(quizId)
@@ -250,10 +230,10 @@ export default function QuizPage() {
                   <p className="text-muted-foreground text-sm mb-8">Pick a quiz from the list and compete for the top spot on the leaderboard.</p>
                   <div className="space-y-5">
                     {[
-                      { icon: Clock,  text: "Timed",       sub: "Every second counts toward your rank" },
-                      { icon: Brain,  text: "MCQ Format",  sub: "Multiple-choice questions" },
-                      { icon: Trophy, text: "Results",     sub: "Instant score after you finish" },
-                      { icon: Users,  text: "Leaderboard", sub: "See how you compare to others" },
+                      { icon: Clock, text: "Timed", sub: "Every second counts toward your rank" },
+                      { icon: Brain, text: "MCQ Format", sub: "Multiple-choice questions" },
+                      { icon: Trophy, text: "Results", sub: "Instant score after you finish" },
+                      { icon: Users, text: "Leaderboard", sub: "See how you compare to others" },
                     ].map(({ icon: Icon, text, sub }) => (
                       <div key={text} className="flex items-start gap-3">
                         <div
@@ -450,19 +430,17 @@ export default function QuizPage() {
                       <div
                         key={option.id}
                         onClick={() => handleSelectOption(index)}
-                        className={`p-4 rounded-xl cursor-pointer transition-all border hover:scale-[1.01] select-none ${
-                          userAnswers[currentQuestion] === index
+                        className={`p-4 rounded-xl cursor-pointer transition-all border hover:scale-[1.01] select-none ${userAnswers[currentQuestion] === index
                             ? "border-purple-500/70 bg-purple-600/15 shadow-[0_0_12px_rgba(168,85,247,0.2)]"
                             : "border-white/10 bg-background/20 hover:bg-background/30 hover:border-white/20"
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center gap-3">
                           <span
-                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${
-                              userAnswers[currentQuestion] === index
+                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${userAnswers[currentQuestion] === index
                                 ? "bg-purple-600 text-white"
                                 : "bg-white/10 text-muted-foreground"
-                            }`}
+                              }`}
                           >
                             {String.fromCharCode(65 + index)}
                           </span>
@@ -580,11 +558,10 @@ export default function QuizPage() {
                         return (
                           <div
                             key={entry._id}
-                            className={`flex items-center gap-3 rounded-xl px-4 py-3 transition-all ${
-                              isMe
+                            className={`flex items-center gap-3 rounded-xl px-4 py-3 transition-all ${isMe
                                 ? "border border-purple-500/50 bg-purple-600/10"
                                 : "border border-white/5 bg-white/3 hover:bg-white/5"
-                            }`}
+                              }`}
                           >
                             {/* Rank */}
                             <div className="w-8 text-center shrink-0">
@@ -600,9 +577,8 @@ export default function QuizPage() {
                             {/* Name */}
                             <div className="flex-1 min-w-0">
                               <p
-                                className={`font-semibold text-sm truncate ${
-                                  isMe ? "text-purple-300" : "text-foreground"
-                                }`}
+                                className={`font-semibold text-sm truncate ${isMe ? "text-purple-300" : "text-foreground"
+                                  }`}
                               >
                                 {entry.name}
                                 {isMe && (
@@ -616,13 +592,12 @@ export default function QuizPage() {
 
                             {/* Score badge */}
                             <div
-                              className={`text-sm font-bold px-2.5 py-1 rounded-lg shrink-0 ${
-                                pct >= 80
+                              className={`text-sm font-bold px-2.5 py-1 rounded-lg shrink-0 ${pct >= 80
                                   ? "bg-green-500/20 text-green-400"
                                   : pct >= 50
-                                  ? "bg-yellow-500/20 text-yellow-400"
-                                  : "bg-red-500/20 text-red-400"
-                              }`}
+                                    ? "bg-yellow-500/20 text-yellow-400"
+                                    : "bg-red-500/20 text-red-400"
+                                }`}
                             >
                               {pct}%
                             </div>

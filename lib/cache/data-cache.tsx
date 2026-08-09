@@ -11,6 +11,7 @@
  *    ③ GET /api/communities
  *    ④ GET /api/events?type=upcoming
  *    ⑤ GET /api/events?type=past
+ *    ⑥ GET /api/quiz
  *
  *  Phase 2 — single call (fires after Phase 1 resolves):
  *    GET /api/members  → all members in one DB query, grouped client-side into membersByDept
@@ -65,6 +66,14 @@ export type EventsPage = {
   total: number
 }
 
+export type Quiz = {
+  _id: string
+  id?: string
+  title: string
+  description?: string
+  questions: { id: string; text: string; options: { id: string; text: string; isCorrect: boolean }[] }[]
+}
+
 // ── Cache state shape ──────────────────────────────────────────────────────────
 
 type CacheEntry<T> = { data: T; fetchedAt: number } | null
@@ -81,6 +90,7 @@ interface DataCache {
   communities: CacheEntry<Community[]>
   upcomingEvents: CacheEntry<EventsPage>
   pastEvents: CacheEntry<EventsPage>
+  quizzes: CacheEntry<Quiz[]>
 }
 
 interface DataCacheContextValue {
@@ -105,6 +115,7 @@ const EMPTY_CACHE: DataCache = {
   communities: null,
   upcomingEvents: null,
   pastEvents: null,
+  quizzes: null,
 }
 
 // ── Provider ───────────────────────────────────────────────────────────────────
@@ -119,13 +130,14 @@ export function DataCacheProvider({ children }: { children: ReactNode }) {
 
     try {
       // ── Phase 1: all fire simultaneously ──────────────────────────────────
-      const [coreRes, headsRes, communitiesRes, upcomingRes, pastRes] =
+      const [coreRes, headsRes, communitiesRes, upcomingRes, pastRes, quizzesRes] =
         await Promise.allSettled([
           fetch("/api/members?department=Core Leadership").then((r) => r.json()),
           fetch("/api/members?isHead=true").then((r) => r.json()),
           fetch("/api/communities").then((r) => r.json()),
           fetch("/api/events?page=1&limit=8&type=upcoming").then((r) => r.json()),
           fetch("/api/events?page=1&limit=8&type=past").then((r) => r.json()),
+          fetch("/api/quiz").then((r) => r.json()),
         ])
 
       const now = Date.now()
@@ -154,6 +166,20 @@ export function DataCacheProvider({ children }: { children: ReactNode }) {
         pastEvents:
           pastRes.status === "fulfilled" && pastRes.value?.events
             ? { data: pastRes.value, fetchedAt: now }
+            : null,
+
+        quizzes:
+          quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value) && quizzesRes.value.length > 0
+            ? {
+                data: quizzesRes.value.reverse().map((q: any) => ({
+                  _id: q._id,
+                  id: q._id || q.id,
+                  title: q.title,
+                  description: q.description,
+                  questions: q.questions || [],
+                })),
+                fetchedAt: now,
+              }
             : null,
       }))
 
@@ -250,4 +276,10 @@ export function useCachedEvents() {
     upcoming: isFresh(cache.upcomingEvents) ? cache.upcomingEvents.data : null,
     past: isFresh(cache.pastEvents) ? cache.pastEvents.data : null,
   }
+}
+
+/** Returns cached quiz list if fresh, or null if not yet ready */
+export function useCachedQuizzes(): Quiz[] | null {
+  const { cache } = useDataCache()
+  return isFresh(cache.quizzes) ? cache.quizzes.data : null
 }
