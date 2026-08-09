@@ -78,6 +78,7 @@ export function Navbar() {
     { name: "Members", href: "/members" },
     { name: "Events", href: "/events" },
     { name: "Communities", href: "/communities" },
+    { name: "Quiz", href: "/quiz" },
     { name: "Contact", href: "/contact" },
   ]
 

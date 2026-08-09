@@ -1,23 +1,33 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import { gsap } from "gsap"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Brain, Trophy, Clock, Users, Play, ArrowLeft, Lock } from "lucide-react"
-import Link from "next/link"
+import { Brain, Trophy, Clock, Users, Play, Medal, Crown, Timer } from "lucide-react"
 import { ParticleBackground } from "@/components/particle-background"
 import { Navbar } from "@/components/navbar"
 import { PageHero } from "@/components/page-hero"
-import { useUser } from "@/hooks/use-user"
-import { useRouter } from "next/navigation"
+
 type Option = { id: string; text: string; isCorrect: boolean }
 type Question = { id: string; text: string; options: Option[] }
 type Quiz = { _id?: string; id?: string; title: string; description?: string; questions: Question[] }
+type LeaderboardEntry = {
+  _id: string
+  name: string
+  score: number
+  total: number
+  timeTaken: number
+  completedAt: string
+}
+
+function formatTime(seconds: number) {
+  const m = Math.floor(seconds / 60)
+  const s = seconds % 60
+  return m > 0 ? `${m}m ${s}s` : `${s}s`
+}
 
 export default function QuizPage() {
-  const { user, loading: userLoading } = useUser()
-  const router = useRouter()
   const [quizEnabled, setQuizEnabled] = useState(false)
   const [showRegistration, setShowRegistration] = useState(false)
   const [showQuiz, setShowQuiz] = useState(false)
@@ -28,6 +38,17 @@ export default function QuizPage() {
   const [userAnswers, setUserAnswers] = useState<number[]>([])
   const [score, setScore] = useState<number>(0)
   const [loading, setLoading] = useState<boolean>(false)
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false)
+  const [myRank, setMyRank] = useState<number | null>(null)
+
+  // Timer
+  const [elapsed, setElapsed] = useState(0)
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  // Registration
+  const [regName, setRegName] = useState("")
+
   const containerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -43,10 +64,15 @@ export default function QuizPage() {
       try {
         const res = await fetch("/api/quiz")
         const data = await res.json()
-        setQuizzes(data.reverse().map((q: any) => ({
-          _id: q._id, id: q._id || q.id, title: q.title,
-          description: q.description, questions: q.questions || [],
-        })))
+        setQuizzes(
+          data.reverse().map((q: any) => ({
+            _id: q._id,
+            id: q._id || q.id,
+            title: q.title,
+            description: q.description,
+            questions: q.questions || [],
+          }))
+        )
       } catch {}
       setLoading(false)
     }
@@ -55,9 +81,34 @@ export default function QuizPage() {
 
   useEffect(() => {
     if (containerRef.current) {
-      gsap.fromTo(containerRef.current, { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" })
+      gsap.fromTo(
+        containerRef.current,
+        { opacity: 0, y: 50 },
+        { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" }
+      )
     }
   }, [quizEnabled, showRegistration, showQuiz, showResults])
+
+  // Start timer when quiz begins
+  useEffect(() => {
+    if (showQuiz) {
+      setElapsed(0)
+      timerRef.current = setInterval(() => setElapsed((e) => e + 1), 1000)
+    } else {
+      if (timerRef.current) clearInterval(timerRef.current)
+    }
+    return () => { if (timerRef.current) clearInterval(timerRef.current) }
+  }, [showQuiz])
+
+  const fetchLeaderboard = useCallback(async (quizId: string) => {
+    setLeaderboardLoading(true)
+    try {
+      const res = await fetch(`/api/quiz-results?quizId=${quizId}`)
+      const data = await res.json()
+      setLeaderboard(data)
+    } catch {}
+    setLeaderboardLoading(false)
+  }, [])
 
   const handleStartQuiz = () => {
     setShowRegistration(false)
@@ -68,79 +119,83 @@ export default function QuizPage() {
     setScore(0)
   }
 
-  const handleNextQuestion = () => {
+  const handleNextQuestion = async () => {
     if (!selectedQuiz) return
     if (currentQuestion < selectedQuiz.questions.length - 1) {
       setCurrentQuestion(currentQuestion + 1)
     } else {
+      // Calculate final score
       let correct = 0
       selectedQuiz.questions.forEach((q, i) => {
         const correctIdx = q.options.findIndex((o) => o.isCorrect)
         if (userAnswers[i] === correctIdx) correct++
       })
-      setScore(correct)
+      // Stop timer
+      if (timerRef.current) clearInterval(timerRef.current)
+
+      const finalScore = correct
+      const timeTaken = elapsed + 1 // capture final second
+      setScore(finalScore)
       setShowResults(true)
       setShowQuiz(false)
+
+      // Submit result
+      const quizId = selectedQuiz._id || selectedQuiz.id || ""
+      try {
+        await fetch("/api/quiz-results", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            quizId,
+            quizTitle: selectedQuiz.title,
+            name: regName,
+            score: finalScore,
+            total: selectedQuiz.questions.length,
+            timeTaken,
+          }),
+        })
+      } catch {}
+
+      // Fetch updated leaderboard
+      await fetchLeaderboard(quizId)
+
+      // Find my rank (after re-fetch so my entry is included)
+      // rank is determined by position in sorted leaderboard
     }
   }
 
+  // Compute rank from leaderboard for current user's result
+  useEffect(() => {
+    if (showResults && leaderboard.length > 0 && selectedQuiz) {
+      // Find the user's most recent entry (last submitted)
+      const myEntry = leaderboard.find((e) => e.name === regName)
+      if (myEntry) {
+        const rank = leaderboard.findIndex((e) => e._id === myEntry._id) + 1
+        setMyRank(rank)
+      }
+    }
+  }, [leaderboard, showResults, regName, selectedQuiz])
+
   const handleSelectOption = (idx: number) => {
-    setUserAnswers((prev) => { const arr = [...prev]; arr[currentQuestion] = idx; return arr })
+    setUserAnswers((prev) => {
+      const arr = [...prev]
+      arr[currentQuestion] = idx
+      return arr
+    })
   }
 
-  // Show loading state while checking auth
-  if (userLoading) {
-    return (
-      <main className="relative min-h-screen">
-        <ParticleBackground />
-        <Navbar />
-        <div className="pt-20 flex items-center justify-center min-h-[60vh]">
-          <div className="text-center">
-            <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-            <p className="text-muted-foreground">Checking access...</p>
-          </div>
-        </div>
-      </main>
-    )
+  const handleReset = () => {
+    setShowResults(false)
+    setShowQuiz(false)
+    setShowRegistration(false)
+    setSelectedQuiz(null)
+    setRegName("")
+    setLeaderboard([])
+    setMyRank(null)
+    setElapsed(0)
   }
 
-  // Redirect guests — show a locked state with a login prompt
-  if (!user) {
-    return (
-      <main className="relative min-h-screen">
-        <ParticleBackground />
-        <Navbar />
-        <div className="pt-20">
-          <PageHero
-            title="Test Your"
-            highlight="Skills"
-            subtitle="Participate in our regular coding quizzes and see where you stand."
-            badge="Quiz"
-          />
-          <div className="container mx-auto px-4 pb-20">
-            <div ref={containerRef} className="max-w-md mx-auto text-center mt-8">
-              <div className="glass-card rounded-3xl p-12">
-                <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6" style={{ background: "rgba(168,85,247,0.15)", border: "1px solid rgba(168,85,247,0.3)" }}>
-                  <Lock className="h-10 w-10 text-purple-400" />
-                </div>
-                <h1 className="text-3xl font-bold mb-3 text-foreground">Login Required</h1>
-                <p className="text-muted-foreground mb-8">You need to be logged in to take quizzes and track your progress.</p>
-                <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                  <Button onClick={() => router.push("/login?next=/quiz")} className="bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg">
-                    Login to Continue
-                  </Button>
-                  <Button variant="outline" onClick={() => router.push("/signup")}>
-                    Create Account
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </main>
-    )
-  }
-
+  // ── Quiz disabled state ────────────────────────────────────────────────────
   if (!quizEnabled) {
     return (
       <main className="relative min-h-screen">
@@ -155,12 +210,14 @@ export default function QuizPage() {
           />
           <div className="container mx-auto px-4 pb-20">
             <div ref={containerRef} className="max-w-2xl mx-auto text-center mt-8">
-            <div className="glass-card rounded-3xl p-12">
-              <Brain className="h-16 w-16 text-gray-500 mx-auto mb-6" />
-              <h1 className="text-4xl font-bold mb-4 text-foreground">Quiz Section</h1>
-              <p className="text-muted-foreground text-lg mb-6">The quiz section is currently not available. Please check back later.</p>
-              <div className="text-sm text-muted-foreground">Quiz access is controlled by the admin panel.</div>
-            </div>
+              <div className="glass-card rounded-3xl p-12">
+                <Brain className="h-16 w-16 text-gray-500 mx-auto mb-6" />
+                <h1 className="text-4xl font-bold mb-4 text-foreground">Quiz Section</h1>
+                <p className="text-muted-foreground text-lg mb-6">
+                  The quiz section is currently not available. Please check back later.
+                </p>
+                <div className="text-sm text-muted-foreground">Quiz access is controlled by the admin panel.</div>
+              </div>
             </div>
           </div>
         </div>
@@ -168,6 +225,7 @@ export default function QuizPage() {
     )
   }
 
+  // ── Main quiz flow ─────────────────────────────────────────────────────────
   return (
     <main className="relative min-h-screen">
       <ParticleBackground />
@@ -182,111 +240,358 @@ export default function QuizPage() {
         <div className="container mx-auto px-4 pb-20">
           <div ref={containerRef} className="max-w-6xl mx-auto mt-8">
 
-          {!showRegistration && !showQuiz && !showResults && !selectedQuiz && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-              <div className="glass-card rounded-2xl p-8">
-                <h3 className="text-2xl font-bold mb-6 text-foreground">Ready to Test Your Knowledge?</h3>
-                <div className="space-y-4 mb-6">
-                  {[{ icon: Clock, text: "30 minutes duration" }, { icon: Brain, text: "Multiple choice questions" }, { icon: Trophy, text: "Instant results and feedback" }, { icon: Users, text: "Compete with other members" }].map(({ icon: Icon, text }) => (
-                    <div key={text} className="flex items-center space-x-3">
-                      <Icon className="h-5 w-5 text-purple-400" /><span className="text-foreground">{text}</span>
+            {/* ── Landing / quiz list ──────────────────────────────────── */}
+            {!showRegistration && !showQuiz && !showResults && !selectedQuiz && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                <div className="glass-card rounded-2xl p-8">
+                  <h3 className="text-2xl font-bold mb-6 text-foreground">Ready to Test Your Knowledge?</h3>
+                  <div className="space-y-4 mb-8">
+                    {[
+                      { icon: Clock, text: "Timed — every second counts" },
+                      { icon: Brain, text: "Multiple choice questions" },
+                      { icon: Trophy, text: "Instant results and feedback" },
+                      { icon: Users, text: "Live leaderboard after quiz" },
+                    ].map(({ icon: Icon, text }) => (
+                      <div key={text} className="flex items-center space-x-3">
+                        <Icon className="h-5 w-5 text-purple-400 shrink-0" />
+                        <span className="text-foreground">{text}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <Button
+                    onClick={() => {
+                      if (quizzes.length > 0) {
+                        setSelectedQuiz(quizzes[0])
+                        setShowRegistration(true)
+                      }
+                    }}
+                    disabled={loading || quizzes.length === 0}
+                    className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg transition-shadow"
+                  >
+                    <Play className="h-4 w-4 mr-2" />
+                    {loading ? "Loading quizzes…" : quizzes.length === 0 ? "No quizzes available" : "Start Quiz"}
+                  </Button>
+                </div>
+
+                <div className="glass-card rounded-2xl p-8">
+                  <h4 className="text-xl font-bold mb-4 text-foreground">Sample Question</h4>
+                  <div className="bg-black/20 rounded-lg p-4 mb-4">
+                    <p className="text-lg mb-4 text-foreground">What does HTML stand for?</p>
+                    <div className="space-y-2">
+                      {[
+                        "Hyper Text Markup Language",
+                        "High Tech Modern Language",
+                        "Home Tool Markup Language",
+                        "Hyperlink and Text Markup Language",
+                      ].map((option, index) => (
+                        <div
+                          key={index}
+                          className={`p-3 rounded-lg transition-colors ${
+                            index === 0
+                              ? "bg-purple-600/20 border border-purple-500/50"
+                              : "bg-white/5"
+                          }`}
+                        >
+                          <span className="text-foreground">
+                            {String.fromCharCode(65 + index)}. {option}
+                          </span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-                <Button
-                  onClick={() => { if (quizzes.length > 0) { setSelectedQuiz(quizzes[0]); setShowRegistration(true) } }}
-                  disabled={loading || quizzes.length === 0}
-                  className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg transition-shadow"
-                >
-                  <Play className="h-4 w-4 mr-2" />Start Quiz
-                </Button>
-              </div>
-              <div className="glass-card rounded-2xl p-8">
-                <h4 className="text-xl font-bold mb-4 text-foreground">Sample Question</h4>
-                <div className="bg-black/20 rounded-lg p-4 mb-4">
-                  <p className="text-lg mb-4 text-foreground">What does HTML stand for?</p>
-                  <div className="space-y-2">
-                    {["Hyper Text Markup Language", "High Tech Modern Language", "Home Tool Markup Language", "Hyperlink and Text Markup Language"].map((option, index) => (
-                      <div key={index} className={`p-3 rounded-lg cursor-pointer transition-colors ${index === 0 ? "bg-purple-600/20 border border-purple-500/50" : "bg-white/5 hover:bg-white/10"}`}>
-                        <span className="text-foreground">{String.fromCharCode(65 + index)}. {option}</span>
-                      </div>
-                    ))}
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    Click &quot;Start Quiz&quot; to begin the latest quiz!
                   </div>
                 </div>
-                <div className="text-sm text-muted-foreground">Click "Start Quiz" to begin the latest quiz!</div>
               </div>
-            </div>
-          )}
+            )}
 
-          {showRegistration && selectedQuiz && (
-            <div className="max-w-md mx-auto">
-              <Card className="glass-card p-8">
-                <h3 className="text-2xl font-bold mb-6 text-center text-foreground">Quiz Registration</h3>
-                <div className="space-y-4">
-                  <input type="text" value={user?.fullName || ""} readOnly placeholder="Full Name" className="w-full glass rounded-lg px-4 py-3 text-foreground placeholder-muted-foreground bg-background/50 opacity-75 cursor-not-allowed" />
-                  <input type="email" value={user?.email || ""} readOnly placeholder="Email Address" className="w-full glass rounded-lg px-4 py-3 text-foreground placeholder-muted-foreground bg-background/50 opacity-75 cursor-not-allowed" />
-                  <input type="text" value={user?.username || ""} readOnly placeholder="Username" className="w-full glass rounded-lg px-4 py-3 text-foreground placeholder-muted-foreground bg-background/50 opacity-75 cursor-not-allowed" />
-                </div>
-                <div className="flex gap-4 mt-6">
-                  <Button onClick={handleStartQuiz} className="flex-1 bg-purple-600 hover:bg-purple-700">Start Quiz</Button>
-                  <Button variant="outline" onClick={() => setShowRegistration(false)} className="flex-1">Cancel</Button>
-                </div>
-              </Card>
-            </div>
-          )}
-
-          {showQuiz && selectedQuiz && (
-            <div className="max-w-2xl mx-auto">
-              <Card className="glass-card p-8">
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="text-xl font-bold text-foreground">Question {currentQuestion + 1} of {selectedQuiz.questions.length}</h3>
-                  <div className="text-sm text-muted-foreground">Time: 25:30</div>
-                </div>
-                <div className="mb-6">
-                  <div className="w-full bg-muted rounded-full h-2 mb-4">
-                    <div className="bg-gradient-to-r from-purple-600 to-blue-600 h-2 rounded-full transition-all duration-300" style={{ width: `${((currentQuestion + 1) / selectedQuiz.questions.length) * 100}%` }}></div>
+            {/* ── Registration step ────────────────────────────────────── */}
+            {showRegistration && selectedQuiz && (
+              <div className="max-w-md mx-auto">
+                <Card className="glass-card p-8">
+                  <div className="text-center mb-6">
+                    <div
+                      className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
+                      style={{ background: "rgba(168,85,247,0.15)", border: "1px solid rgba(168,85,247,0.3)" }}
+                    >
+                      <Brain className="h-8 w-8 text-purple-400" />
+                    </div>
+                    <h3 className="text-2xl font-bold text-foreground">{selectedQuiz.title}</h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      {selectedQuiz.questions.length} questions • timed
+                    </p>
                   </div>
-                </div>
-                <div className="mb-8">
-                  <h4 className="text-xl mb-6 text-foreground">{selectedQuiz.questions[currentQuestion].text}</h4>
-                  <div className="space-y-3">
+
+                  <div className="mb-6">
+                    <label className="block text-sm font-medium text-foreground mb-2">
+                      Your Name <span className="text-purple-400">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={regName}
+                      onChange={(e) => setRegName(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && regName.trim() && handleStartQuiz()}
+                      placeholder="Enter your full name"
+                      className="w-full glass rounded-lg px-4 py-3 text-foreground placeholder-muted-foreground bg-background/50 border border-white/10 focus:border-purple-500/50 focus:outline-none transition-colors"
+                      autoFocus
+                    />
+                  </div>
+
+                  <div className="flex gap-4">
+                    <Button
+                      onClick={handleStartQuiz}
+                      disabled={!regName.trim()}
+                      className="flex-1 bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg"
+                    >
+                      <Play className="h-4 w-4 mr-2" />
+                      Start Quiz
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setShowRegistration(false)
+                        setSelectedQuiz(null)
+                      }}
+                      className="flex-1"
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            {/* ── Quiz in progress ─────────────────────────────────────── */}
+            {showQuiz && selectedQuiz && (
+              <div className="max-w-2xl mx-auto">
+                <Card className="glass-card p-8">
+                  {/* Header */}
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-xl font-bold text-foreground">
+                      Question {currentQuestion + 1}{" "}
+                      <span className="text-muted-foreground font-normal">
+                        / {selectedQuiz.questions.length}
+                      </span>
+                    </h3>
+                    {/* Live timer */}
+                    <div
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-mono font-bold"
+                      style={{ background: "rgba(168,85,247,0.15)", color: "#a855f7" }}
+                    >
+                      <Timer className="h-4 w-4" />
+                      {formatTime(elapsed)}
+                    </div>
+                  </div>
+
+                  {/* Progress bar */}
+                  <div className="w-full bg-muted rounded-full h-2 mb-6">
+                    <div
+                      className="bg-gradient-to-r from-purple-600 to-blue-600 h-2 rounded-full transition-all duration-300"
+                      style={{
+                        width: `${((currentQuestion + 1) / selectedQuiz.questions.length) * 100}%`,
+                      }}
+                    />
+                  </div>
+
+                  {/* Question */}
+                  <h4 className="text-xl mb-6 text-foreground leading-relaxed">
+                    {selectedQuiz.questions[currentQuestion].text}
+                  </h4>
+
+                  {/* Options */}
+                  <div className="space-y-3 mb-8">
                     {selectedQuiz.questions[currentQuestion].options.map((option, index) => (
-                      <div key={option.id} onClick={() => handleSelectOption(index)} className={`p-4 rounded-lg cursor-pointer transition-colors bg-background/20 hover:bg-background/30 border hover:scale-[1.01] ${userAnswers[currentQuestion] === index ? "border-purple-500/70 bg-purple-600/10" : "border-transparent"}`}>
-                        <span className="text-foreground">{String.fromCharCode(65 + index)}. {option.text}</span>
+                      <div
+                        key={option.id}
+                        onClick={() => handleSelectOption(index)}
+                        className={`p-4 rounded-xl cursor-pointer transition-all border hover:scale-[1.01] select-none ${
+                          userAnswers[currentQuestion] === index
+                            ? "border-purple-500/70 bg-purple-600/15 shadow-[0_0_12px_rgba(168,85,247,0.2)]"
+                            : "border-white/10 bg-background/20 hover:bg-background/30 hover:border-white/20"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${
+                              userAnswers[currentQuestion] === index
+                                ? "bg-purple-600 text-white"
+                                : "bg-white/10 text-muted-foreground"
+                            }`}
+                          >
+                            {String.fromCharCode(65 + index)}
+                          </span>
+                          <span className="text-foreground">{option.text}</span>
+                        </div>
                       </div>
                     ))}
                   </div>
-                </div>
-                <div className="flex justify-between">
-                  <Button variant="outline" disabled={currentQuestion === 0} onClick={() => setCurrentQuestion((c) => Math.max(0, c - 1))}>Previous</Button>
-                  <Button onClick={handleNextQuestion} className="bg-purple-600 hover:bg-purple-700" disabled={userAnswers[currentQuestion] == null}>{currentQuestion === selectedQuiz.questions.length - 1 ? "Finish" : "Next"}</Button>
-                </div>
-              </Card>
-            </div>
-          )}
 
-          {showResults && selectedQuiz && (
-            <div className="max-w-2xl mx-auto text-center">
-              <Card className="glass-card p-8">
-                <Trophy className="h-16 w-16 text-yellow-500 mx-auto mb-6" />
-                <h3 className="text-3xl font-bold mb-4 text-foreground">Quiz Completed!</h3>
-                <div className="text-6xl font-bold gradient-text mb-4">{selectedQuiz.questions.length > 0 ? Math.round((score / selectedQuiz.questions.length) * 100) : 0}%</div>
-                <p className="text-xl text-muted-foreground mb-6">You scored {score} out of {selectedQuiz.questions.length}.</p>
-                <div className="grid grid-cols-3 gap-4 mb-8">
-                  <div className="glass rounded-lg p-4"><div className="text-2xl font-bold text-green-400">{score}</div><div className="text-sm text-muted-foreground">Correct</div></div>
-                  <div className="glass rounded-lg p-4"><div className="text-2xl font-bold text-red-400">{selectedQuiz.questions.length - score}</div><div className="text-sm text-muted-foreground">Incorrect</div></div>
-                  <div className="glass rounded-lg p-4"><div className="text-2xl font-bold text-blue-400">{selectedQuiz.questions.length}</div><div className="text-sm text-muted-foreground">Total</div></div>
+                  <div className="flex justify-between">
+                    <Button
+                      variant="outline"
+                      disabled={currentQuestion === 0}
+                      onClick={() => setCurrentQuestion((c) => Math.max(0, c - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      onClick={handleNextQuestion}
+                      className="bg-purple-600 hover:bg-purple-700"
+                      disabled={userAnswers[currentQuestion] == null}
+                    >
+                      {currentQuestion === selectedQuiz.questions.length - 1 ? "Finish" : "Next"}
+                    </Button>
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            {/* ── Results + Leaderboard ────────────────────────────────── */}
+            {showResults && selectedQuiz && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                {/* Personal result card */}
+                <div className="glass-card rounded-2xl p-8 text-center">
+                  <Trophy className="h-14 w-14 text-yellow-500 mx-auto mb-4" />
+                  <h3 className="text-3xl font-bold mb-1 text-foreground">Quiz Complete!</h3>
+                  <p className="text-muted-foreground mb-6">Well done, {regName}!</p>
+
+                  <div className="text-7xl font-black gradient-text mb-2">
+                    {selectedQuiz.questions.length > 0
+                      ? Math.round((score / selectedQuiz.questions.length) * 100)
+                      : 0}
+                    %
+                  </div>
+
+                  <p className="text-muted-foreground mb-6">
+                    {score} / {selectedQuiz.questions.length} correct
+                  </p>
+
+                  <div className="grid grid-cols-3 gap-3 mb-6">
+                    <div className="glass rounded-xl p-3">
+                      <div className="text-2xl font-bold text-green-400">{score}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5">Correct</div>
+                    </div>
+                    <div className="glass rounded-xl p-3">
+                      <div className="text-2xl font-bold text-red-400">
+                        {selectedQuiz.questions.length - score}
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-0.5">Wrong</div>
+                    </div>
+                    <div className="glass rounded-xl p-3">
+                      <div className="text-2xl font-bold text-purple-400">{formatTime(elapsed)}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5">Time</div>
+                    </div>
+                  </div>
+
+                  {myRank && (
+                    <div
+                      className="rounded-xl px-4 py-3 mb-6 text-sm font-semibold"
+                      style={{
+                        background: "rgba(168,85,247,0.12)",
+                        border: "1px solid rgba(168,85,247,0.3)",
+                        color: "#c084fc",
+                      }}
+                    >
+                      🏆 You ranked #{myRank} on the leaderboard!
+                    </div>
+                  )}
+
+                  <Button onClick={handleReset} className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg">
+                    Take Another Quiz
+                  </Button>
                 </div>
-                <div className="flex gap-4">
-                  <Button onClick={() => { setShowResults(false); setShowQuiz(false); setShowRegistration(false); setSelectedQuiz(null) }} className="flex-1 bg-purple-600 hover:bg-purple-700">Take Another Quiz</Button>
-                  <Button variant="outline" onClick={() => { setShowResults(false); setShowQuiz(false); setShowRegistration(false); setSelectedQuiz(null) }} className="flex-1">Back to Home</Button>
+
+                {/* Leaderboard card */}
+                <div className="glass-card rounded-2xl p-8">
+                  <div className="flex items-center gap-2 mb-6">
+                    <Crown className="h-6 w-6 text-yellow-400" />
+                    <h3 className="text-xl font-bold text-foreground">Leaderboard</h3>
+                    <span className="ml-auto text-xs text-muted-foreground">
+                      {selectedQuiz.title}
+                    </span>
+                  </div>
+
+                  {leaderboardLoading ? (
+                    <div className="text-center py-12">
+                      <div className="w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                      <p className="text-muted-foreground text-sm">Loading leaderboard…</p>
+                    </div>
+                  ) : leaderboard.length === 0 ? (
+                    <div className="text-center py-12 text-muted-foreground text-sm">
+                      No results yet.
+                    </div>
+                  ) : (
+                    <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                      {leaderboard.map((entry, idx) => {
+                        const isMe = entry.name === regName
+                        const pct =
+                          entry.total > 0
+                            ? Math.round((entry.score / entry.total) * 100)
+                            : 0
+                        const rankIcon =
+                          idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : null
+
+                        return (
+                          <div
+                            key={entry._id}
+                            className={`flex items-center gap-3 rounded-xl px-4 py-3 transition-all ${
+                              isMe
+                                ? "border border-purple-500/50 bg-purple-600/10"
+                                : "border border-white/5 bg-white/3 hover:bg-white/5"
+                            }`}
+                          >
+                            {/* Rank */}
+                            <div className="w-8 text-center shrink-0">
+                              {rankIcon ? (
+                                <span className="text-xl">{rankIcon}</span>
+                              ) : (
+                                <span className="text-sm font-bold text-muted-foreground">
+                                  #{idx + 1}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Name */}
+                            <div className="flex-1 min-w-0">
+                              <p
+                                className={`font-semibold text-sm truncate ${
+                                  isMe ? "text-purple-300" : "text-foreground"
+                                }`}
+                              >
+                                {entry.name}
+                                {isMe && (
+                                  <span className="ml-1.5 text-xs text-purple-400">(you)</span>
+                                )}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {entry.score}/{entry.total} • {formatTime(entry.timeTaken)}
+                              </p>
+                            </div>
+
+                            {/* Score badge */}
+                            <div
+                              className={`text-sm font-bold px-2.5 py-1 rounded-lg shrink-0 ${
+                                pct >= 80
+                                  ? "bg-green-500/20 text-green-400"
+                                  : pct >= 50
+                                  ? "bg-yellow-500/20 text-yellow-400"
+                                  : "bg-red-500/20 text-red-400"
+                              }`}
+                            >
+                              {pct}%
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
-              </Card>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
-    </div>
-  </main>
+    </main>
   )
 }
