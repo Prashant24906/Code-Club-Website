@@ -246,10 +246,7 @@ export function Members() {
               className="lg:hidden relative mb-8"
               style={{ height: Math.min(departments.length * 56 + 60, 300) }}
             >
-              <div
-                className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 h-[1.5px] rounded-full opacity-20 transition-all duration-500"
-                style={{ background: cc.glow }}
-              />
+
               <LineSideBar
                 items={wheelItems}
                 accentColor="#A855F7"
