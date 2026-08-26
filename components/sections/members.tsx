@@ -26,9 +26,7 @@ export function Members() {
   const panelScrollRef = useRef<HTMLDivElement>(null);
   const wheelRef = useRef<OptionWheelHandle>(null);
   const sidebarRef = useRef<LineSideBarHandle>(null);
-  const overscrollCooldownRef = useRef(false);
-  // Kept as a ref so the wheel event handler (registered once) can always read
-  // the latest department count and selected index without closure staleness.
+  // Kept as a ref so the IntersectionObserver can read the latest index without staleness.
   const deptCountRef = useRef(0);
   const selectedDeptIndexRef = useRef(0);
 
@@ -52,56 +50,44 @@ export function Members() {
     return () => ctx.revert();
   }, [members]);
 
-  // Animate panel + reset scroll when department changes
+  // Animate panel on load
   useEffect(() => {
     if (!panelRef.current) return;
     gsap.fromTo(panelRef.current,
       { opacity: 0, y: 18 },
       { opacity: 1, y: 0, duration: 0.38, ease: "power2.out" }
     );
-    if (panelScrollRef.current) panelScrollRef.current.scrollTop = 0;
-  }, [selectedDeptIndex]);
+  }, [members]);
 
-  // Overscroll → advance department
-  // Depends on `members` so the effect re-runs after data loads —
-  // the panelScrollRef div only exists in the DOM once members are fetched
-  // and the early-return guards are bypassed.
+  // Update selected index based on scroll position
   useEffect(() => {
     const el = panelScrollRef.current;
-    if (!el) return;
+    if (!el || !members.length) return;
 
-    const onWheel = (e: WheelEvent) => {
-      const { scrollTop, scrollHeight, clientHeight } = el;
-      const atTop = scrollTop <= 0;
-      const atBottom = scrollTop + clientHeight >= scrollHeight - 1;
-      const scrollingUp = e.deltaY < 0;
-      const scrollingDown = e.deltaY > 0;
+    const onScroll = () => {
+      const containerTop = el.getBoundingClientRect().top;
+      const targets = el.querySelectorAll<HTMLElement>('[id^="dept-"]');
 
-      if ((atTop && scrollingUp) || (atBottom && scrollingDown)) {
-        e.preventDefault();
+      let closestIndex = selectedDeptIndexRef.current;
+      let closestDist = Infinity;
 
-        if (overscrollCooldownRef.current) return;
-        overscrollCooldownRef.current = true;
-        setTimeout(() => { overscrollCooldownRef.current = false; }, 600);
-
-        // Read current index from ref (safe in event handler — no stale closure).
-        // Call setSelectedDeptIndex as a plain value (NOT a functional updater)
-        // so that wheelRef/sidebarRef.scrollTo are never invoked during render.
-        const next = scrollingDown
-          ? Math.min(selectedDeptIndexRef.current + 1, deptCountRef.current - 1)
-          : Math.max(selectedDeptIndexRef.current - 1, 0);
-
-        if (next !== selectedDeptIndexRef.current) {
-          wheelRef.current?.scrollTo(next);
-          sidebarRef.current?.scrollTo(next);
-          setSelectedDeptIndex(next);
+      targets.forEach((target) => {
+        const dist = Math.abs(target.getBoundingClientRect().top - containerTop);
+        if (dist < closestDist) {
+          closestDist = dist;
+          closestIndex = Number(target.getAttribute('data-index'));
         }
+      });
+
+      if (!isNaN(closestIndex) && closestIndex !== selectedDeptIndexRef.current) {
+        wheelRef.current?.scrollTo(closestIndex);
+        sidebarRef.current?.scrollTo(closestIndex);
+        setSelectedDeptIndex(closestIndex);
       }
     };
 
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  // Re-register when members load (first render with loading=true has no panel div)
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
   }, [members]);
 
   if (loading) return (
@@ -213,6 +199,20 @@ export function Members() {
   selectedDeptIndexRef.current = selectedDeptIndex;
   const ExecutiveMembersDailogue = ["Vice President of CoDE Club, leading the executive team in executing the club's vision and initiatives.", "Secretary of CoDE Club, supporting the President and the executive team in executing the club's vision and initiatives.", "Joint Secretary of CoDE Club, supporting the President and the executive team in executing the club's vision and initiatives."]
 
+  const scrollToDept = (idx: number) => {
+    setSelectedDeptIndex(idx);
+    const container = panelScrollRef.current;
+    const target = document.getElementById(`dept-${idx}`);
+    if (container && target) {
+      const containerTop = container.getBoundingClientRect().top;
+      const targetTop = target.getBoundingClientRect().top;
+      container.scrollTo({
+        top: container.scrollTop + targetTop - containerTop - 16,
+        behavior: 'smooth'
+      });
+    }
+  };
+
   return (
     <section id="members" ref={sectionRef} className="py-20 px-4">
       <div className="max-w-7xl mx-auto">
@@ -282,7 +282,7 @@ export function Members() {
                 ref={wheelRef}
                 items={wheelItems}
                 defaultSelected={0}
-                onChange={(idx) => setSelectedDeptIndex(idx)}
+                onChange={scrollToDept}
                 textColor="rgba(255,255,255,0.65)"
                 activeColor="#ffffff"
                 side="left"
@@ -322,12 +322,12 @@ export function Members() {
                 fontSize={1.1}
                 smoothing={100}
                 defaultActive={0}
-                onItemClick={(idx) => setSelectedDeptIndex(idx)}
+                onItemClick={scrollToDept}
               />
             </div>
 
             {/* Members panel — pushed right on desktop to clear fixed wheel */}
-            <div ref={panelRef} className="lg:pl-56 lg:pr-56">
+            <div ref={panelRef} className="lg:pl-20 lg:pr-20">
               {/* panelScrollRef is always rendered (not inside {dept &&}) so the
                   wheel event listener registered in useEffect can find the element */}
               <div
@@ -335,113 +335,116 @@ export function Members() {
                 className="overflow-y-auto max-h-[80vh] rounded-3xl [&::-webkit-scrollbar]:hidden"
                 style={{ scrollbarWidth: 'none' }}
               >
-                {dept && (
-                  <div className={`glass-card rounded-3xl border overflow-hidden ${cc.border}`}>
-                    <div className={`h-1 w-full bg-gradient-to-r ${cc.stripe}`} />
-                    <div className="p-5 md:p-7">
+                {departments.map((dept, index) => {
+                  const cc = getColorClasses(dept.color);
+                  return (
+                    <div key={dept.name} id={`dept-${index}`} data-index={index} className="glass-card rounded-3xl overflow-hidden mb-8">
+                      <div className={`h-1 w-full bg-gradient-to-r ${cc.stripe}`} />
+                      <div className="p-5 md:p-7">
 
-                      {/* Header */}
-                      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <h3 className="text-2xl font-bold text-foreground">{dept.name}</h3>
-                        <div className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${cc.badge}`}>
-                          <Users className="h-4 w-4" />
-                          <span>{dept.members.length + (dept.lead ? 1 : 0) + (dept.coHead ? 1 : 0)} Members</span>
+                        {/* Header */}
+                        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <h3 className="text-2xl font-bold text-foreground">{dept.name}</h3>
+                          <div className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${cc.badge}`}>
+                            <Users className="h-4 w-4" />
+                            <span>{dept.members.length + (dept.lead ? 1 : 0) + (dept.coHead ? 1 : 0)} Members</span>
+                          </div>
                         </div>
-                      </div>
 
-                      {/* Head */}
-                      {dept.lead && (
-                        <div className="mb-4">
-                          <div className={`glass-card rounded-2xl p-4 sm:p-5 border ${cc.border} max-w-[380px] sm:max-w-none mx-auto hover:-translate-y-1 transition-transform duration-300`}>
-                            <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-4 items-center">
-                              <img src={dept.lead.image || "/placeholder.svg"} loading="lazy" alt={dept.lead.name} className="w-[130px] h-[130px] sm:w-[170px] sm:h-[170px] aspect-square rounded-xl object-cover mx-auto" />
-                              <div className="min-w-0">
-                                <p className={`inline-flex rounded-full px-3 py-1 text-xs uppercase tracking-wider font-semibold mb-3 ${cc.badge}`}>Head</p>
-                                <h4 className="text-xl font-semibold text-foreground truncate">{dept.lead.name}</h4>
-                                <p className="text-sm text-muted-foreground truncate mb-3">{dept.lead.role}</p>
-                                <p className="text-sm text-foreground/85">Leading {dept.name} with focus on execution, mentoring, and quality outcomes.</p>
+                        {/* Head */}
+                        {dept.lead && (
+                          <div className="mb-4">
+                            <div className={`glass-card rounded-2xl p-4 sm:p-5 border ${cc.border} max-w-[380px] sm:max-w-none mx-auto hover:-translate-y-1 transition-transform duration-300`}>
+                              <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-4 items-center">
+                                <img src={dept.lead.image || "/placeholder.svg"} loading="lazy" alt={dept.lead.name} className="w-[130px] h-[130px] sm:w-[170px] sm:h-[170px] aspect-square rounded-xl object-cover mx-auto" />
+                                <div className="min-w-0">
+                                  <p className={`inline-flex rounded-full px-3 py-1 text-xs uppercase tracking-wider font-semibold mb-3 ${cc.badge}`}>Head</p>
+                                  <h4 className="text-xl font-semibold text-foreground truncate">{dept.lead.name}</h4>
+                                  <p className="text-sm text-muted-foreground truncate mb-3">{dept.lead.role}</p>
+                                  <p className="text-sm text-foreground/85">Leading {dept.name} with focus on execution, mentoring, and quality outcomes.</p>
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                      )}
+                        )}
 
-                      {/* Co-Head */}
-                      {dept.coHead && (
-                        <div className="mb-5">
-                          <div className="glass-card rounded-2xl p-3 sm:p-4 border border-white/10 max-w-[340px] sm:max-w-none mx-auto hover:-translate-y-1 transition-transform duration-300">
-                            <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-4 items-center">
-                              <img src={dept.coHead.image || "/placeholder.svg"} loading="lazy" alt={dept.coHead.name} className="w-[110px] h-[110px] sm:w-[140px] sm:h-[140px] aspect-square rounded-xl object-cover mx-auto" />
-                              <div className="min-w-0">
-                                <p className={`inline-flex rounded-full px-3 py-1 text-xs uppercase tracking-wider font-semibold mb-2 ${cc.badge} opacity-80`}>Co-Head</p>
-                                <h4 className="text-lg font-semibold text-foreground truncate">{dept.coHead.name}</h4>
-                                <p className="text-sm text-muted-foreground truncate">{dept.coHead.role}</p>
+                        {/* Co-Head */}
+                        {dept.coHead && (
+                          <div className="mb-5">
+                            <div className="glass-card rounded-2xl p-3 sm:p-4 border border-white/10 max-w-[340px] sm:max-w-none mx-auto hover:-translate-y-1 transition-transform duration-300">
+                              <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-4 items-center">
+                                <img src={dept.coHead.image || "/placeholder.svg"} loading="lazy" alt={dept.coHead.name} className="w-[110px] h-[110px] sm:w-[140px] sm:h-[140px] aspect-square rounded-xl object-cover mx-auto" />
+                                <div className="min-w-0">
+                                  <p className={`inline-flex rounded-full px-3 py-1 text-xs uppercase tracking-wider font-semibold mb-2 ${cc.badge} opacity-80`}>Co-Head</p>
+                                  <h4 className="text-lg font-semibold text-foreground truncate">{dept.coHead.name}</h4>
+                                  <p className="text-sm text-muted-foreground truncate">{dept.coHead.role}</p>
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                      )}
+                        )}
 
-                      {/* Regular members grid — columns adapt to member count */}
-                      {dept.members.length > 0 ? (() => {
-                        const n = dept.members.length;
+                        {/* Regular members grid — columns adapt to member count */}
+                        {dept.members.length > 0 ? (() => {
+                          const n = dept.members.length;
 
-                        // Shared card markup (key on the outermost element in each branch)
-                        const cardContent = (member: Member) => (<>
-                          <div className="mb-3 flex justify-center">
-                            <img src={member.image || "/placeholder.svg"} loading="lazy" alt={member.name} className="w-[120px] h-[120px] sm:w-[170px] sm:h-[170px] rounded-xl object-cover" />
-                          </div>
-                          <h5 className="text-sm font-semibold text-foreground truncate mb-1 text-center">{member.name}</h5>
-                          <p className="text-xs text-muted-foreground truncate text-center">{member.role}</p>
-                          <p className={`text-xs mt-3 text-center ${cc.accent}`}>{dept.name}</p>
-                        </>);
+                          // Shared card markup (key on the outermost element in each branch)
+                          const cardContent = (member: Member) => (<>
+                            <div className="mb-3 flex justify-center">
+                              <img src={member.image || "/placeholder.svg"} loading="lazy" alt={member.name} className="w-[120px] h-[120px] sm:w-[170px] sm:h-[170px] rounded-xl object-cover" />
+                            </div>
+                            <h5 className="text-sm font-semibold text-foreground truncate mb-1 text-center">{member.name}</h5>
+                            <p className="text-xs text-muted-foreground truncate text-center">{member.role}</p>
+                            <p className={`text-xs mt-3 text-center ${cc.accent}`}>{dept.name}</p>
+                          </>);
 
-                        // For 5 members use flex-wrap + justify-center with percentage widths so
-                        // the last row auto-centres: mobile → 2+2+1 centred, desktop → 3+2 centred.
-                        // calc width math: 2 items per row on mobile (gap-3 = 0.75rem → 0.375rem each side)
-                        //                 3 items per row on sm+ (gap-4 = 1rem → 0.667rem each side)
-                        if (n === 5) {
+                          // For 5 members use flex-wrap + justify-center with percentage widths so
+                          // the last row auto-centres: mobile → 2+2+1 centred, desktop → 3+2 centred.
+                          // calc width math: 2 items per row on mobile (gap-3 = 0.75rem → 0.375rem each side)
+                          //                 3 items per row on sm+ (gap-4 = 1rem → 0.667rem each side)
+                          if (n === 5) {
+                            return (
+                              <div className="flex flex-wrap justify-center gap-3 sm:gap-4">
+                                {dept.members.map((member) => (
+                                  <div
+                                    key={member._id}
+                                    className="w-[calc(50%-0.375rem)] sm:w-[calc(33.333%-0.667rem)] glass-card rounded-2xl p-2.5 sm:p-3 border border-white/10 hover:-translate-y-1 transition-transform duration-300"
+                                  >
+                                    {cardContent(member)}
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          }
+
+                          const gridClass =
+                            n === 1 ? "grid-cols-1 max-w-[220px] mx-auto" :
+                            n === 2 ? "grid-cols-2 max-w-[460px] mx-auto" :
+                            n === 3 ? "grid-cols-3 max-w-[680px] mx-auto" :
+                            n === 4 ? "grid-cols-2 sm:grid-cols-4" :
+                            "grid-cols-2 sm:grid-cols-3";
+
                           return (
-                            <div className="flex flex-wrap justify-center gap-3 sm:gap-4">
+                            <div className={`grid ${gridClass} gap-3 sm:gap-4 justify-items-center`}>
                               {dept.members.map((member) => (
-                                <div
-                                  key={member._id}
-                                  className="w-[calc(50%-0.375rem)] sm:w-[calc(33.333%-0.667rem)] glass-card rounded-2xl p-2.5 sm:p-3 border border-white/10 hover:-translate-y-1 transition-transform duration-300"
-                                >
+                                <div key={member._id} className="glass-card rounded-2xl p-2.5 sm:p-3 border border-white/10 h-full w-full hover:-translate-y-1 transition-transform duration-300">
                                   {cardContent(member)}
                                 </div>
                               ))}
                             </div>
                           );
-                        }
+                        })() : (
+                          !dept.lead && !dept.coHead && (
+                            <div className="rounded-2xl border border-dashed border-white/20 p-5 text-sm text-muted-foreground text-center">
+                              No additional team members listed yet.
+                            </div>
+                          )
+                        )}
 
-                        const gridClass =
-                          n === 1 ? "grid-cols-1 max-w-[220px] mx-auto" :
-                          n === 2 ? "grid-cols-2 max-w-[460px] mx-auto" :
-                          n === 3 ? "grid-cols-3 max-w-[680px] mx-auto" :
-                          n === 4 ? "grid-cols-2 sm:grid-cols-4" :
-                          "grid-cols-2 sm:grid-cols-3";
-
-                        return (
-                          <div className={`grid ${gridClass} gap-3 sm:gap-4 justify-items-center`}>
-                            {dept.members.map((member) => (
-                              <div key={member._id} className="glass-card rounded-2xl p-2.5 sm:p-3 border border-white/10 h-full w-full hover:-translate-y-1 transition-transform duration-300">
-                                {cardContent(member)}
-                              </div>
-                            ))}
-                          </div>
-                        );
-                      })() : (
-                        !dept.lead && !dept.coHead && (
-                          <div className="rounded-2xl border border-dashed border-white/20 p-5 text-sm text-muted-foreground text-center">
-                            No additional team members listed yet.
-                          </div>
-                        )
-                      )}
-
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })}
               </div>
             </div>
           </div>
