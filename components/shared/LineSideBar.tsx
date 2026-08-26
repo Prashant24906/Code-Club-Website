@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, useEffect, CSSProperties } from 'react';
+import { useRef, useState, useCallback, useEffect, CSSProperties, forwardRef, useImperativeHandle } from 'react';
 
 type Falloff = 'linear' | 'smooth' | 'sharp';
 
@@ -45,7 +45,11 @@ const DEFAULT_ITEMS = [
   'Support'
 ];
 
-const LineSideBar = ({
+export interface LineSideBarHandle {
+  scrollTo: (index: number) => void;
+}
+
+const LineSideBar = forwardRef<LineSideBarHandle, LineSidebarProps>(function LineSideBar({
   items = DEFAULT_ITEMS,
   accentColor = '#A855F7',
   textColor = '#c4c4c4',
@@ -65,7 +69,7 @@ const LineSideBar = ({
   defaultActive = null,
   onItemClick,
   className = ''
-}: LineSidebarProps) => {
+}: LineSidebarProps, ref) {
   const listRef = useRef<HTMLUListElement>(null);
   const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
   const targetsRef = useRef<number[]>([]);
@@ -159,6 +163,13 @@ const LineSideBar = ({
     []
   );
 
+  useImperativeHandle(ref, () => ({
+    scrollTo: (index: number) => {
+      setActiveIndex(index);
+      onItemClick?.(index, items[index] ?? '');
+    }
+  }), [items, onItemClick]);
+
   const tickClass = showMarker
     ? `after:absolute after:left-[calc(-1*var(--marker-length)-var(--marker-gap))] after:top-[calc(100%+var(--item-gap)/2)] after:h-px after:opacity-50 after:content-[''] last:after:content-none after:[background-color:var(--marker-color)] after:[width:calc(var(--marker-length)*var(--tick-scale))] ${
         scaleTick
@@ -220,6 +231,6 @@ const LineSideBar = ({
       </ul>
     </nav>
   );
-};
+});
 
 export default LineSideBar;

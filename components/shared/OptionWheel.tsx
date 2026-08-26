@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, useEffect, CSSProperties } from 'react';
+import { useRef, useState, useCallback, useEffect, CSSProperties, forwardRef, useImperativeHandle } from 'react';
 
 type Side = 'left' | 'right';
 
@@ -57,7 +57,11 @@ const DEFAULT_ITEMS = [
   'Drum & Bass'
 ];
 
-const OptionWheel = ({
+export interface OptionWheelHandle {
+  scrollTo: (index: number) => void;
+}
+
+const OptionWheel = forwardRef<OptionWheelHandle, OptionWheelProps>(function OptionWheel({
   items = DEFAULT_ITEMS,
   defaultSelected = 3,
   onChange,
@@ -78,7 +82,7 @@ const OptionWheel = ({
   soundUrl = '',
   soundVolume = 0.5,
   className = ''
-}: OptionWheelProps) => {
+}: OptionWheelProps, ref) {
   const rootRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
   const posRef = useRef(defaultSelected);
@@ -297,6 +301,12 @@ const OptionWheel = ({
     applyTarget(targetRef.current, false);
   }, [items, fontSize, spacing, curve, tilt, blur, fade, minOpacity, side, loop, smoothing, applyTarget]);
 
+  useImperativeHandle(ref, () => ({
+    scrollTo: (index: number) => {
+      applyTarget(index, true);
+    }
+  }), [applyTarget]);
+
   useEffect(
     () => () => {
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
@@ -345,6 +355,6 @@ const OptionWheel = ({
       ))}
     </div>
   );
-};
+});
 
 export default OptionWheel;
