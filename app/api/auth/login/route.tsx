@@ -9,7 +9,10 @@ export async function POST(req: NextRequest) {
     if (!password) {
       return NextResponse.json({ error: "Missing password" }, { status: 400 });
     }
-    await connectDB();
+    const conn = await connectDB();
+    if (!conn) {
+      return NextResponse.json({ error: "Database offline" }, { status: 503 });
+    }
     // Grab the first admin document in the database
     const admin = await Admin.findOne();
     if (!admin) {

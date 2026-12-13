@@ -9,7 +9,9 @@ import {
   ArrowLeft, CheckCircle2, Loader2, X, Info, Users, Trophy,
 } from "lucide-react"
 import { FiChevronRight } from "react-icons/fi"
-import ReactMarkdown from "react-markdown"
+import { useFirebase } from "@/lib/firebase/provider"
+import { checkMyEventRegistration, registerForEvent } from "@/lib/firebase/firestore-service"
+import { AuthModal } from "@/components/shared/auth-modal"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,8 +29,8 @@ type ClubEvent = {
   maxTeamSize?: number | null
   teamNameLabel?: string
   prizePool?: { position: string, amount: string }[] | null
-  registrationStartTime?: Date | null
-  registrationCloseTime?: Date | null
+  registrationStartTime?: string | Date | null
+  registrationCloseTime?: string | Date | null
 }
 
 function getImages(event: ClubEvent): string[] {
@@ -203,16 +205,17 @@ function RegistrationModal({
     }
     setLoading(true); setError("")
     try {
-      const res = await fetch(`/api/events/${eventId}/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, teamName, teammates }),
+      const res = await registerForEvent(eventId, {
+        ...form,
+        teamName: teamName.trim() || undefined,
+        teammates: isTeamEvent ? teammates : undefined,
       })
-      const data = await res.json()
-      if (!res.ok) setError(data.error ?? "Registration failed. Please try again.")
-      else onSuccess(data.whatsappLink)
-    } catch { setError("Network error. Please try again.") }
-    finally { setLoading(false) }
+      onSuccess(res.whatsappLink)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Registration failed. Please try again.")
+    } finally {
+      setLoading(false)
+    }
   }
 
   const inputCls = "w-full px-4 py-3 rounded-xl bg-white/[0.02] border border-white/8 text-sm placeholder:text-white/20 focus:outline-none focus:border-primary/50 focus:bg-white/[0.05] transition-all text-white"
@@ -408,8 +411,10 @@ interface Props {
 
 export function EventDetailsClient({ event, onBack, backHref }: Props) {
   const router = useRouter()
+  const { user, profile } = useFirebase()
   const containerRef = useRef<HTMLDivElement>(null)
   const [regModalOpen, setRegModalOpen] = useState(false)
+  const [authModalOpen, setAuthModalOpen] = useState(false)
   const [registered, setRegistered] = useState(false)
   const [whatsappLink, setWhatsappLink] = useState<string | null>(null)
 
@@ -432,16 +437,30 @@ export function EventDetailsClient({ event, onBack, backHref }: Props) {
     ? new Date(event.registrationCloseTime) < new Date()
     : false;
 
-  // Check if already registered (no auth required, uses localStorage)
+  // Check if already registered in Firestore or localStorage fallback
   useEffect(() => {
     const key = `registered_${event._id}`
     const stored = localStorage.getItem(key)
     if (stored) {
       setRegistered(true)
-      const parsed = JSON.parse(stored)
-      if (parsed.whatsappLink) setWhatsappLink(parsed.whatsappLink)
+      try {
+        const parsed = JSON.parse(stored)
+        if (parsed.whatsappLink) setWhatsappLink(parsed.whatsappLink)
+      } catch {
+        // ignore invalid cache
+      }
     }
-  }, [event._id])
+    if (user?.uid) {
+      checkMyEventRegistration(event._id, user.uid)
+        .then((res) => {
+          if (res.registered) {
+            setRegistered(true)
+            if (res.whatsappLink) setWhatsappLink(res.whatsappLink)
+          }
+        })
+        .catch(() => {})
+    }
+  }, [event._id, user?.uid])
 
   const handleBack = () => {
     if (onBack) onBack()
@@ -458,11 +477,11 @@ export function EventDetailsClient({ event, onBack, backHref }: Props) {
   }, { scope: containerRef, dependencies: [event._id] })
 
   const handleRegisterClick = () => {
+    if (!user) {
+      setAuthModalOpen(true)
+      return
+    }
     setRegModalOpen(true)
-  }
-
-  const handleGoogleForm = () => {
-    if (event.googleFormLink) window.open(event.googleFormLink, "_blank", "noopener,noreferrer")
   }
 
   return (
@@ -576,15 +595,23 @@ export function EventDetailsClient({ event, onBack, backHref }: Props) {
                         )}
                       </div>
                     ) : event.googleFormLink ? (
-                      <button
-                        onClick={handleGoogleForm}
-                        disabled={!isRegistrationOpen || isRegistrationClosed}
-                        className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl bg-primary text-primary-foreground text-sm font-black uppercase tracking-widest transition-all hover:opacity-90 hover:scale-[1.02] shadow-lg shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed disabled:scale-100"
-                      >
-                        {!isRegistrationOpen
-                          ? "Opens " + new Date(event.registrationStartTime!).toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "numeric", minute: "numeric" })
-                          : "Register Now"}
-                      </button>
+                      !isRegistrationOpen || isRegistrationClosed ? (
+                        <button
+                          disabled
+                          className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl bg-primary text-primary-foreground text-sm font-black uppercase tracking-widest opacity-60 cursor-not-allowed"
+                        >
+                          Opens {new Date(event.registrationStartTime!).toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "numeric", minute: "numeric" })}
+                        </button>
+                      ) : (
+                        <a
+                          href={event.googleFormLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl bg-primary text-primary-foreground text-sm font-black uppercase tracking-widest transition-all hover:opacity-90 hover:scale-[1.02] shadow-lg shadow-primary/20"
+                        >
+                          Register Now
+                        </a>
+                      )
                     ) : (
                       <button
                         onClick={handleRegisterClick}
@@ -768,6 +795,14 @@ export function EventDetailsClient({ event, onBack, backHref }: Props) {
         </div>
       </section>
 
+      {/* Auth Gate Modal */}
+      <AuthModal
+        open={authModalOpen}
+        onOpenChange={setAuthModalOpen}
+        onSuccess={() => setRegModalOpen(true)}
+        reason="Sign in with your Google account to register for this event."
+      />
+
       {/* Registration Modal */}
       {regModalOpen && (
         <RegistrationModal
@@ -776,7 +811,13 @@ export function EventDetailsClient({ event, onBack, backHref }: Props) {
           minTeamSize={event.minTeamSize ?? null}
           maxTeamSize={event.maxTeamSize ?? null}
           teamNameLabel={event.teamNameLabel ?? ""}
-          prefill={{ name: "", email: "", year: "", department: "", division: "" }}
+          prefill={{
+            name: profile?.fullName || user?.displayName || "",
+            email: profile?.email || user?.email || "",
+            year: profile?.year || "",
+            department: profile?.department || "",
+            division: profile?.division || "",
+          }}
           onClose={() => setRegModalOpen(false)}
           onSuccess={(link) => {
             setRegModalOpen(false)

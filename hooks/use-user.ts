@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useMemo, useCallback } from "react"
+import { useFirebase } from "@/lib/firebase/provider"
 
 export interface AuthUser {
   id: string
@@ -12,42 +13,29 @@ export interface AuthUser {
   division: string
 }
 
-
 export function useUser() {
-  const [user, setUser] = useState<AuthUser | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { user, profile, authReady, logOut, refreshProfile } = useFirebase()
+
+  const mappedUser: AuthUser | null = useMemo(() => {
+    if (!user) return null
+    return {
+      id: user.uid,
+      email: profile?.email || user.email || "",
+      username: profile?.username || (user.email ? user.email.split("@")[0] : "member"),
+      fullName: profile?.fullName || user.displayName || "",
+      year: profile?.year || "",
+      department: profile?.department || "",
+      division: profile?.division || "",
+    }
+  }, [user, profile])
 
   const refetch = useCallback(async () => {
-    try {
-      const res = await fetch("/api/user/me")
-      if (res.ok) {
-        const data = await res.json()
-        setUser(data.user)
-      } else {
-        setUser(null)
-      }
-    } catch {
-      setUser(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    refetch()
-
-    // Sync auth state across different components using this hook
-    const handleAuthChange = () => refetch()
-    window.addEventListener("auth-change", handleAuthChange)
-    return () => window.removeEventListener("auth-change", handleAuthChange)
-  }, [refetch])
+    await refreshProfile()
+  }, [refreshProfile])
 
   const logout = useCallback(async () => {
-    await fetch("/api/user/logout", { method: "POST" })
-    setUser(null)
-    // Notify other components (like Hero) to update
-    window.dispatchEvent(new Event("auth-change"))
-  }, [])
+    await logOut()
+  }, [logOut])
 
-  return { user, loading, refetch, logout }
+  return { user: mappedUser, loading: !authReady, refetch, logout }
 }

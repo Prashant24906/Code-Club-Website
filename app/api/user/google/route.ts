@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db/mongodb";
 import User from "@/models/user";
 import { signUserToken } from "@/lib/auth/user-jwt";
@@ -25,7 +25,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Could not retrieve email from Google" }, { status: 401 });
     }
 
-    await connectDB();
+    const conn = await connectDB();
+    if (!conn) {
+      return NextResponse.json({ error: "Database offline" }, { status: 503 });
+    }
 
     const email = payload.email.toLowerCase();
     

@@ -1,0 +1,452 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 4.1: Global Safety Net (Default Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Global Helpers (Phase 3) ───────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return (isEmailVerified() && request.auth.token.email == 'rajfulsundar18@gmail.com') ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumberRange(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // ── Entity Validation Helpers (Pillar 2: Anti-Update-Gap) ──────────────
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'username', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'username', 'fullName', 'photoURL',
+          'year', 'department', 'division', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 64 &&
+        isOptionalString(data, 'fullName', 120) &&
+        isOptionalString(data, 'photoURL', 1000) &&
+        isOptionalString(data, 'year', 32) &&
+        isOptionalString(data, 'department', 64) &&
+        isOptionalString(data, 'division', 16) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll(['title', 'date', 'description', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'title', 'date', 'description', 'location', 'time', 'image', 'images',
+          'googleFormLink', 'whatsappLink', 'minTeamSize', 'maxTeamSize',
+          'teamNameLabel', 'prizePool', 'registrationStartTime', 'registrationCloseTime',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.date is string && data.date.size() >= 4 && data.date.size() <= 64 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 10000 &&
+        isOptionalString(data, 'location', 200) &&
+        isOptionalString(data, 'time', 80) &&
+        isOptionalString(data, 'image', 1000) &&
+        (!( 'images' in data ) || (
+          data.images is list &&
+          data.images.size() <= 10 &&
+          (data.images.size() == 0 || (data.images[0] is string && data.images[0].size() <= 1000))
+        )) &&
+        isOptionalString(data, 'googleFormLink', 1000) &&
+        isOptionalString(data, 'whatsappLink', 1000) &&
+        isOptionalNumberRange(data, 'minTeamSize', 1, 20) &&
+        isOptionalNumberRange(data, 'maxTeamSize', 1, 20) &&
+        isOptionalString(data, 'teamNameLabel', 80) &&
+        (!( 'prizePool' in data ) || (
+          data.prizePool is list &&
+          data.prizePool.size() <= 10 &&
+          (data.prizePool.size() == 0 || data.prizePool[0] is map)
+        )) &&
+        isOptionalString(data, 'registrationStartTime', 64) &&
+        isOptionalString(data, 'registrationCloseTime', 64) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRegistration(data, eventId) {
+      return data.keys().hasAll(['eventId', 'ownerId', 'name', 'email', 'createdAt']) &&
+        data.keys().hasOnly([
+          'eventId', 'ownerId', 'name', 'email', 'phone',
+          'year', 'department', 'division', 'teamName', 'teammates', 'createdAt'
+        ]) &&
+        isValidId(data.eventId) &&
+        data.eventId == eventId &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        isOptionalString(data, 'phone', 32) &&
+        isOptionalString(data, 'year', 32) &&
+        isOptionalString(data, 'department', 64) &&
+        isOptionalString(data, 'division', 16) &&
+        isOptionalString(data, 'teamName', 100) &&
+        (!( 'teammates' in data ) || (
+          data.teammates is list &&
+          data.teammates.size() <= 19 &&
+          (data.teammates.size() == 0 || data.teammates[0] is map)
+        )) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCommunity(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'description', 'color', 'members', 'tags',
+          'whatsappLink', 'isMain', 'iconName', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'description', 'color', 'members', 'tags',
+          'whatsappLink', 'isMain', 'iconName', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 100 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 2000 &&
+        data.color is string && data.color.size() >= 3 && data.color.size() <= 32 &&
+        data.members is string && data.members.size() <= 32 &&
+        data.tags is list && data.tags.size() <= 20 &&
+        (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 40)) &&
+        data.whatsappLink is string && data.whatsappLink.size() <= 1000 &&
+        data.isMain is bool &&
+        data.iconName is string && data.iconName.size() <= 40 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll([
+          'name', 'role', 'department', 'image', 'isHead',
+          'isCoreLeader', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'role', 'department', 'image', 'isHead',
+          'isCoreLeader', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.role is string && data.role.size() >= 1 && data.role.size() <= 120 &&
+        data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+        data.image is string && data.image.size() >= 1 && data.image.size() <= 1000 &&
+        data.isHead is bool &&
+        data.isCoreLeader is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuiz(data) {
+      return data.keys().hasAll(['title', 'questions', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'description', 'questions', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isOptionalString(data, 'description', 2000) &&
+        data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 100 &&
+        data.questions[0] is map &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuizResult(data) {
+      return data.keys().hasAll([
+          'quizId', 'quizTitle', 'ownerId', 'name', 'score',
+          'total', 'timeTaken', 'completedAt', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'quizId', 'quizTitle', 'ownerId', 'name', 'score',
+          'total', 'timeTaken', 'completedAt', 'createdAt'
+        ]) &&
+        isValidId(data.quizId) &&
+        data.quizTitle is string && data.quizTitle.size() >= 1 && data.quizTitle.size() <= 160 &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.score is number && data.score >= 0 &&
+        data.total is number && data.total >= 1 && data.total <= 500 &&
+        data.score <= data.total &&
+        data.timeTaken is number && data.timeTaken >= 0 && data.timeTaken <= 86400 &&
+        data.completedAt is string && data.completedAt.size() >= 1 && data.completedAt.size() <= 64 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'quizEnabled', 'eventsEnabled', 'registeredUsersDisplayCount',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'quizEnabled', 'eventsEnabled', 'registeredUsersDisplayCount',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.quizEnabled is bool &&
+        data.eventsEnabled is bool &&
+        data.registeredUsersDisplayCount is number &&
+        data.registeredUsersDisplayCount >= 0 &&
+        data.registeredUsersDisplayCount <= 10000000 &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll([
+          'ownerId', 'firstName', 'lastName', 'email', 'subject', 'message', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'firstName', 'lastName', 'email', 'subject', 'message', 'createdAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 80 &&
+        data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 200 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 4000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPasscodeRecord(data) {
+      return data.keys().hasAll(['salt', 'hash', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['salt', 'hash', 'createdBy', 'createdAt']) &&
+        data.salt is string && data.salt.size() >= 16 && data.salt.size() <= 128 &&
+        data.hash is string && data.hash.size() >= 64 && data.hash.size() <= 256 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    // ── Collection Rules ───────────────────────────────────────────────────
+
+    // Admins
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == userId &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Users (PII isolated to owner & admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isEmailVerified() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId) && isEmailVerified() &&
+        (isOwner(userId) || isAdmin()) &&
+        isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isEmailVerified() &&
+        isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'username', 'fullName', 'photoURL', 'year', 'department', 'division', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Events & Registrations Subcollection
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create: if isValidId(eventId) && isAdmin() &&
+        isValidEvent(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId) && isAdmin() &&
+        isValidEvent(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'date', 'description', 'location', 'time', 'image', 'images',
+          'googleFormLink', 'whatsappLink', 'minTeamSize', 'maxTeamSize',
+          'teamNameLabel', 'prizePool', 'registrationStartTime', 'registrationCloseTime', 'updatedAt'
+        ]);
+      allow delete: if isValidId(eventId) && isAdmin();
+
+      match /registrations/{registrationId} {
+        allow get: if isValidId(eventId) && isValidId(registrationId) &&
+          (isAdmin() || (isEmailVerified() && existing().ownerId == request.auth.uid));
+        allow list: if isAdmin() || (isEmailVerified() && existing().ownerId == request.auth.uid);
+        allow create: if isValidId(eventId) && isValidId(registrationId) && isEmailVerified() &&
+          isValidRegistration(incoming(), eventId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/events/$(eventId));
+        allow update: if false;
+        allow delete: if isValidId(eventId) && isValidId(registrationId) &&
+          (isAdmin() || (isEmailVerified() && existing().ownerId == request.auth.uid));
+      }
+    }
+
+    // Communities
+    match /communities/{communityId} {
+      allow get: if isValidId(communityId);
+      allow list: if true;
+      allow create: if isValidId(communityId) && isAdmin() &&
+        isValidCommunity(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(communityId) && isAdmin() &&
+        isValidCommunity(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'id', 'name', 'description', 'color', 'members', 'tags',
+          'whatsappLink', 'isMain', 'iconName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(communityId) && isAdmin();
+    }
+
+    // Club Members
+    match /members/{memberId} {
+      allow get: if isValidId(memberId);
+      allow list: if true;
+      allow create: if isValidId(memberId) && isAdmin() &&
+        isValidMember(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(memberId) && isAdmin() &&
+        isValidMember(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'role', 'department', 'image', 'isHead', 'isCoreLeader', 'updatedAt'
+        ]);
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+
+    // Quizzes
+    match /quizzes/{quizId} {
+      allow get: if isValidId(quizId);
+      allow list: if true;
+      allow create: if isValidId(quizId) && isAdmin() &&
+        isValidQuiz(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(quizId) && isAdmin() &&
+        isValidQuiz(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'questions', 'updatedAt'
+        ]);
+      allow delete: if isValidId(quizId) && isAdmin();
+    }
+
+    // Quiz Results (PII-free leaderboard)
+    match /quizResults/{resultId} {
+      allow get: if isValidId(resultId);
+      allow list: if true;
+      allow create: if isValidId(resultId) && isEmailVerified() &&
+        isValidQuizResult(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/quizzes/$(incoming().quizId));
+      allow update: if false;
+      allow delete: if isValidId(resultId) &&
+        (isAdmin() || (isEmailVerified() && existing().ownerId == request.auth.uid));
+    }
+
+    // Global Settings (docId: global)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create: if isValidId(settingId) && isAdmin() &&
+        isValidSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() &&
+        isValidSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'quizEnabled', 'eventsEnabled', 'registeredUsersDisplayCount', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Contact Messages (private PII)
+    match /contacts/{contactId} {
+      allow get: if isValidId(contactId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(contactId) && isEmailVerified() &&
+        isValidContact(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(contactId) && isAdmin();
+    }
+
+    // Admin Security Passcode Hash (one-time immutable claim, admin-only)
+    match /adminSecurity/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(docId) && docId == 'passcode' && isAdmin() &&
+        isValidPasscodeRecord(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

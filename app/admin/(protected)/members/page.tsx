@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 import AdminNavbar from "@/components/admin/admin-navbar"
 import { ParticleBackground } from "@/components/layout/particle-background"
 import { useDropzone } from "react-dropzone"
@@ -20,8 +20,15 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import ImageCropperDialog from "@/components/admin/image-cropper-dialog"
 import Link from "next/link"
-
+import { toast } from "sonner"
 import { useEffect, useState, useMemo } from "react"
+import {
+  listMembers,
+  createMember,
+  updateMember,
+  deleteMember,
+} from "@/lib/firebase/firestore-service"
+import { useDataCache } from "@/lib/cache/data-cache"
 
 type Member = {
   _id: string
@@ -52,10 +59,10 @@ export default function MembersAdminPage() {
   const [addingCustomDept, setAddingCustomDept] = useState(false)
   const [customDept, setCustomDept] = useState("")
   const [image, setImage] = useState<string | undefined>(undefined)
-  const [isUploading, setIsUploading] = useState(false)
-  const [editIsUploading, setEditIsUploading] = useState(false)
+  const [imageUrlInput, setImageUrlInput] = useState("")
   const [isHead, setIsHead] = useState(false)
   const [isCoreLeader, setIsCoreLeader] = useState(false)
+  const { invalidate } = useDataCache()
 
   const [editOpen, setEditOpen] = useState(false)
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null)
@@ -65,6 +72,7 @@ export default function MembersAdminPage() {
   const [eAddingCustomDept, setEAddingCustomDept] = useState(false)
   const [eCustomDept, setECustomDept] = useState("")
   const [eImage, setEImage] = useState<string | undefined>(undefined)
+  const [eImageUrlInput, setEImageUrlInput] = useState("")
   const [eIsHead, setEIsHead] = useState(false)
   const [eIsCoreLeader, setEIsCoreLeader] = useState(false)
 
@@ -86,15 +94,15 @@ export default function MembersAdminPage() {
   useEffect(() => {
     async function fetchMembers() {
       try {
-        const res = await fetch("/api/members")
-        const data = await res.json()
+        const data = await listMembers()
         setMembers(data)
-        const existingDepts = Array.from(new Set(data.map((m: Member) => m.department).filter(Boolean) as string[]))
+        const existingDepts = Array.from(new Set(data.map((m) => m.department).filter(Boolean)))
         if (existingDepts.length) {
           setDeptOptions((prev) => Array.from(new Set([...prev, ...existingDepts])))
         }
       } catch (err) {
         console.error("Failed to fetch members:", err)
+        toast.error("Failed to fetch members")
       }
     }
     fetchMembers()
@@ -116,6 +124,7 @@ export default function MembersAdminPage() {
     setAddingCustomDept(false)
     setCustomDept("")
     setImage(undefined)
+    setImageUrlInput("")
     setIsHead(false)
     setIsCoreLeader(false)
   }
@@ -130,35 +139,40 @@ export default function MembersAdminPage() {
     try {
       setIsSaving(true)
 
-      // Upload image to Cloudinary and store the returned URL
-      let imageUrl = image
-      if (image.startsWith("data:image/")) {
+      let imageUrl = image.trim()
+      if (imageUrl.startsWith("data:image/")) {
         const uploadRes = await fetch("/api/upload", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ dataUrl: image, folder: "code-club/members" }),
+          body: JSON.stringify({ dataUrl: imageUrl, folder: "code-club/members" }),
         })
-        const uploadData = await uploadRes.json()
+        const uploadData = await uploadRes.json().catch(() => ({}))
         if (!uploadRes.ok || !uploadData.url) {
-          openAlert("Upload Failed", uploadData.error || "Failed to upload image to Cloudinary.")
+          openAlert("Upload Unavailable", "Cloudinary upload is not configured. Please paste an https:// image URL instead.")
           return
         }
         imageUrl = uploadData.url
       }
+      if (imageUrl.length > 1000) {
+        openAlert("Image URL Too Long", "Image URLs must be 1000 characters or fewer.")
+        return
+      }
 
-      const newMember = { name: name.trim(), role: role.trim(), department: finalDept, image: imageUrl, isHead, isCoreLeader }
-
-      const res = await fetch("/api/members", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newMember),
+      const createdMember = await createMember({
+        name: name.trim(),
+        role: role.trim(),
+        department: finalDept,
+        image: imageUrl,
+        isHead,
+        isCoreLeader,
       })
-      const createdMember = await res.json()
       setMembers((prev) => [...prev, createdMember])
+      invalidate()
       resetAddForm()
+      toast.success("Member added!")
     } catch (err) {
       console.error("Error adding member:", err)
-      openAlert("Add Member Failed", "Failed to add member. Please try again.")
+      openAlert("Add Member Failed", err instanceof Error ? err.message : "Failed to add member. Please try again.")
     } finally {
       setIsSaving(false)
     }
@@ -166,14 +180,13 @@ export default function MembersAdminPage() {
 
   async function removeMember(id: string) {
     try {
-      await fetch("/api/members", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
-      })
+      await deleteMember(id)
       setMembers((prev) => prev.filter((m) => m._id !== id))
+      invalidate()
+      toast.success("Member deleted")
     } catch (err) {
       console.error(err)
+      toast.error(err instanceof Error ? err.message : "Failed to delete member")
     }
   }
 
@@ -201,6 +214,7 @@ export default function MembersAdminPage() {
     setERole(member.role)
     setEDepartment(member.department || DEFAULT_DEPARTMENTS[0])
     setEImage(member.image)
+    setEImageUrlInput(member.image?.startsWith("http") ? member.image : "")
     setEIsHead(member.isHead)
     setEIsCoreLeader(member.isCoreLeader || false)
     setEAddingCustomDept(false)
@@ -216,6 +230,7 @@ export default function MembersAdminPage() {
     setEAddingCustomDept(false)
     setECustomDept("")
     setEImage(undefined)
+    setEImageUrlInput("")
     setEIsHead(false)
     setEIsCoreLeader(false)
   }
@@ -230,36 +245,41 @@ export default function MembersAdminPage() {
     try {
       setEditIsSaving(true)
 
-      // Upload new image to Cloudinary only if it's a fresh data URL (not already a Cloudinary URL)
-      let imageUrl = eImage
-      if (eImage && eImage.startsWith("data:image/")) {
+      let imageUrl = (eImage || "/placeholder.svg").trim()
+      if (imageUrl.startsWith("data:image/")) {
         const uploadRes = await fetch("/api/upload", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ dataUrl: eImage, folder: "code-club/members" }),
+          body: JSON.stringify({ dataUrl: imageUrl, folder: "code-club/members" }),
         })
-        const uploadData = await uploadRes.json()
+        const uploadData = await uploadRes.json().catch(() => ({}))
         if (!uploadRes.ok || !uploadData.url) {
-          openAlert("Upload Failed", uploadData.error || "Failed to upload image to Cloudinary.")
+          openAlert("Upload Unavailable", "Cloudinary upload is not configured. Please paste an https:// image URL instead.")
           return
         }
         imageUrl = uploadData.url
       }
+      if (imageUrl.length > 1000) {
+        openAlert("Image URL Too Long", "Image URLs must be 1000 characters or fewer.")
+        return
+      }
 
-      const updatedMember = { name: eName.trim(), role: eRole.trim(), department: finalDept, image: imageUrl, isHead: eIsHead, isCoreLeader: eIsCoreLeader }
-
-      const res = await fetch("/api/members", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: editingMemberId, ...updatedMember }),
+      const updated = await updateMember(editingMemberId, {
+        name: eName.trim(),
+        role: eRole.trim(),
+        department: finalDept,
+        image: imageUrl,
+        isHead: eIsHead,
+        isCoreLeader: eIsCoreLeader,
       })
-      const updated = await res.json()
       setMembers((prev) => prev.map((m) => (m._id === editingMemberId ? updated : m)))
+      invalidate()
       setEditOpen(false)
       resetEditForm()
+      toast.success("Member updated!")
     } catch (err) {
       console.error("Error saving member:", err)
-      openAlert("Update Failed", "Failed to update member.")
+      openAlert("Update Failed", err instanceof Error ? err.message : "Failed to update member.")
     } finally {
       setEditIsSaving(false)
     }
@@ -360,6 +380,22 @@ export default function MembersAdminPage() {
             )}
           </div>
 
+          <div className="grid gap-2">
+            <Label htmlFor="add-avatar-url">Or paste Avatar URL</Label>
+            <div className="flex gap-2">
+              <Input
+                id="add-avatar-url"
+                value={imageUrlInput}
+                onChange={(e) => {
+                  setImageUrlInput(e.target.value)
+                  if (e.target.value.trim()) setImage(e.target.value.trim())
+                }}
+                placeholder="https://example.com/avatar.jpg"
+                className="glass"
+              />
+            </div>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2">
               <Label htmlFor="name">Name</Label>
@@ -445,6 +481,19 @@ export default function MembersAdminPage() {
               ) : (
                 <p className="text-sm text-muted-foreground">Drag & drop here, or click to select</p>
               )}
+            </div>
+
+            <div className="grid gap-2">
+              <Label>Or paste Avatar URL</Label>
+              <Input
+                value={eImageUrlInput}
+                onChange={(e) => {
+                  setEImageUrlInput(e.target.value)
+                  if (e.target.value.trim()) setEImage(e.target.value.trim())
+                }}
+                placeholder="https://example.com/avatar.jpg"
+                className="glass"
+              />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">

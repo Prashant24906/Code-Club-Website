@@ -9,6 +9,9 @@ import { ParticleBackground } from "@/components/layout/particle-background"
 import { Navbar } from "@/components/layout/navbar"
 import { PageHero } from "@/components/layout/page-hero"
 import { useCachedQuizzes, useQuizResultsCache, type Quiz, type QuizResult } from "@/lib/cache/data-cache"
+import { useFirebase } from "@/lib/firebase/provider"
+import { getSiteSettings, submitQuizResult } from "@/lib/firebase/firestore-service"
+import { toast } from "sonner"
 
 
 
@@ -19,7 +22,9 @@ function formatTime(seconds: number) {
 }
 
 export default function QuizPage() {
+  const { user, profile, signInWithGoogle } = useFirebase()
   const [quizEnabled, setQuizEnabled] = useState(false)
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
   const [showRegistration, setShowRegistration] = useState(false)
   const [showQuiz, setShowQuiz] = useState(false)
   const [currentQuestion, setCurrentQuestion] = useState(0)
@@ -46,14 +51,21 @@ export default function QuizPage() {
 
   // Registration
   const [regName, setRegName] = useState("")
+  const [signingIn, setSigningIn] = useState(false)
 
   const containerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    fetch("/api/admin/settings")
-      .then((r) => r.json())
-      .then((data) => setQuizEnabled(data.quizEnabled ?? false))
+    if (!regName && (profile?.fullName || user?.displayName)) {
+      setRegName(profile?.fullName || user?.displayName || "")
+    }
+  }, [profile, user, regName])
+
+  useEffect(() => {
+    getSiteSettings()
+      .then((s) => setQuizEnabled(s.quizEnabled))
       .catch(() => setQuizEnabled(false))
+      .finally(() => setSettingsLoaded(true))
   }, [])
 
   useEffect(() => {
@@ -113,19 +125,18 @@ export default function QuizPage() {
       // Submit result then refresh the leaderboard cache (force=true to include new entry)
       const quizId = selectedQuiz._id || selectedQuiz.id || ""
       try {
-        await fetch("/api/quiz-results", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            quizId,
-            quizTitle: selectedQuiz.title,
-            name: regName,
-            score: finalScore,
-            total: selectedQuiz.questions.length,
-            timeTaken,
-          }),
+        await submitQuizResult({
+          quizId,
+          quizTitle: selectedQuiz.title,
+          name: regName.trim() || profile?.fullName || user?.displayName || "Participant",
+          score: finalScore,
+          total: selectedQuiz.questions.length,
+          timeTaken,
         })
-      } catch { }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Could not save your quiz result"
+        toast.error(msg)
+      }
 
       // Force-refresh so the user's new entry appears in the leaderboard
       await refreshLeaderboard()
@@ -163,6 +174,44 @@ export default function QuizPage() {
     setRegName("")
     setMyRank(null)
     setElapsed(0)
+  }
+
+  const handleGoogleSignInForQuiz = async () => {
+    setSigningIn(true)
+    try {
+      const signedIn = await signInWithGoogle()
+      if (signedIn?.displayName && !regName) {
+        setRegName(signedIn.displayName)
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Google sign in failed")
+    } finally {
+      setSigningIn(false)
+    }
+  }
+
+  // ── Settings loading gate ──────────────────────────────────────────────────
+  if (!settingsLoaded) {
+    return (
+      <main className="relative min-h-screen">
+        <ParticleBackground />
+        <Navbar />
+        <div className="pt-20">
+          <PageHero
+            title="Test Your"
+            highlight="Skills"
+            subtitle="Participate in our regular coding quizzes and see where you stand."
+            badge="Quiz"
+          />
+          <div className="container mx-auto px-4 pb-20">
+            <div className="max-w-md mx-auto text-center mt-8 glass-card rounded-3xl p-10">
+              <div className="w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+              <p className="text-muted-foreground text-sm">Loading quiz availability…</p>
+            </div>
+          </div>
+        </div>
+      </main>
+    )
   }
 
   // ── Quiz disabled state ────────────────────────────────────────────────────
@@ -338,41 +387,68 @@ export default function QuizPage() {
                     </p>
                   </div>
 
-                  <div className="mb-6">
-                    <label className="block text-sm font-medium text-foreground mb-2">
-                      Your Name <span className="text-purple-400">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={regName}
-                      onChange={(e) => setRegName(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && regName.trim() && handleStartQuiz()}
-                      placeholder="Enter your full name"
-                      className="w-full glass rounded-lg px-4 py-3 text-foreground placeholder-muted-foreground bg-background/50 border border-white/10 focus:border-purple-500/50 focus:outline-none transition-colors"
-                      autoFocus
-                    />
-                  </div>
+                  {!user ? (
+                    <div className="space-y-4">
+                      <p className="text-sm text-muted-foreground text-center">
+                        Sign in with your Google account so we can record your score on the official leaderboard.
+                      </p>
+                      <Button
+                        onClick={handleGoogleSignInForQuiz}
+                        disabled={signingIn}
+                        className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg"
+                      >
+                        {signingIn ? "Signing in…" : "Continue with Google"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setShowRegistration(false)
+                          setSelectedQuiz(null)
+                        }}
+                        className="w-full"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="mb-6">
+                        <label className="block text-sm font-medium text-foreground mb-2">
+                          Your Name <span className="text-purple-400">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={regName}
+                          onChange={(e) => setRegName(e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && regName.trim() && handleStartQuiz()}
+                          placeholder="Enter your full name"
+                          className="w-full glass rounded-lg px-4 py-3 text-foreground placeholder-muted-foreground bg-background/50 border border-white/10 focus:border-purple-500/50 focus:outline-none transition-colors"
+                          autoFocus
+                        />
+                      </div>
 
-                  <div className="flex gap-4">
-                    <Button
-                      onClick={handleStartQuiz}
-                      disabled={!regName.trim()}
-                      className="flex-1 bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg"
-                    >
-                      <Play className="h-4 w-4 mr-2" />
-                      Start Quiz
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setShowRegistration(false)
-                        setSelectedQuiz(null)
-                      }}
-                      className="flex-1"
-                    >
-                      Cancel
-                    </Button>
-                  </div>
+                      <div className="flex gap-4">
+                        <Button
+                          onClick={handleStartQuiz}
+                          disabled={!regName.trim()}
+                          className="flex-1 bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg"
+                        >
+                          <Play className="h-4 w-4 mr-2" />
+                          Start Quiz
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            setShowRegistration(false)
+                            setSelectedQuiz(null)
+                          }}
+                          className="flex-1"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </>
+                  )}
                 </Card>
               </div>
             )}

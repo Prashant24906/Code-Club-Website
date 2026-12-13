@@ -3,7 +3,7 @@
 import { useRef, useEffect } from "react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
-import { Target, Lightbulb, Heart, Trophy } from "lucide-react"
+import { Target, Lightbulb, Heart, Trophy, Check } from "lucide-react"
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -42,10 +42,10 @@ export function About() {
     <section id="about" ref={sectionRef} className="py-20 px-4">
       <div className="max-w-6xl mx-auto">
         <div ref={headingRef} className="text-center mb-16">
-          <h2 className="text-4xl md:text-5xl font-bold mb-6">
+          <h2 className="text-4xl md:text-5xl font-bold mb-6 text-white">
             About <span className="gradient-text">Code Club</span>
           </h2>
-          <p className="text-xl text-muted-foreground max-w-3xl mx-auto text-pretty">
+          <p className="text-xl text-slate-100/90 max-w-3xl mx-auto text-pretty">
             We are a passionate community of students dedicated to learning, building, and sharing knowledge in the world of technology and programming.
           </p>
         </div>
@@ -54,26 +54,37 @@ export function About() {
           {features.map((feature) => (
             <div
               key={feature.title}
-              className="glass-card rounded-2xl p-6 text-center group cursor-pointer hover:scale-105 hover:-translate-y-2 transition-transform duration-300"
+              className="glass-card relative overflow-hidden rounded-2xl p-6 text-center group cursor-pointer hover:scale-[1.03] hover:-translate-y-1.5 hover:border-sky-200/40 transition-all duration-300"
             >
+              <div
+                className="pointer-events-none absolute inset-x-0 top-0 h-px"
+                style={{ background: "linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.7), transparent)" }}
+              />
               <div className="mb-4 relative">
                 <div
                   className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-300"
-                  style={{ background: `linear-gradient(135deg, var(--accent-blue), var(--accent-indigo))` }}
+                  style={{
+                    background: "linear-gradient(135deg, #ffffff 0%, #7dd3fc 55%, #38bdf8 100%)",
+                    boxShadow: "0 8px 28px rgba(56, 189, 248, 0.35)",
+                  }}
                 >
-                  <feature.icon className="h-8 w-8 text-white" />
+                  <feature.icon className="h-8 w-8 text-slate-950" />
                 </div>
               </div>
-              <h3 className="text-xl font-semibold mb-3 text-foreground">{feature.title}</h3>
-              <p className="text-muted-foreground text-sm leading-relaxed">{feature.description}</p>
+              <h3 className="text-xl font-semibold mb-3 text-white">{feature.title}</h3>
+              <p className="text-slate-200/85 text-sm leading-relaxed">{feature.description}</p>
             </div>
           ))}
         </div>
 
-        <div ref={whyRef} className="mt-16 glass-card rounded-3xl p-8 md:p-12">
+        <div ref={whyRef} className="mt-16 glass-card relative overflow-hidden rounded-3xl p-8 md:p-12">
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-px"
+            style={{ background: "linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.75), rgba(52, 211, 153, 0.55), transparent)" }}
+          />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
             <div>
-              <h3 className="text-3xl font-bold mb-6">Why Join Code Club?</h3>
+              <h3 className="text-3xl font-bold mb-6 text-white">Why Join Code Club?</h3>
               <div className="space-y-4">
                 {[
                   "Learn cutting-edge technologies and programming languages",
@@ -84,19 +95,25 @@ export function About() {
                   "Build an impressive portfolio for your career",
                 ].map((benefit, index) => (
                   <div key={index} className="flex items-center space-x-3">
-                    <div className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--accent-blue)" }}></div>
-                    <span className="text-muted-foreground">{benefit}</span>
+                    <Check className="h-4 w-4 shrink-0 text-sky-300" />
+                    <span className="text-slate-100/90">{benefit}</span>
                   </div>
                 ))}
               </div>
             </div>
             <div className="relative">
-              <div className="glass rounded-2xl p-6 float bg-black">
+              <div
+                className="rounded-2xl p-8 float border border-sky-200/25 bg-white/[0.06] backdrop-blur-xl"
+                style={{ boxShadow: "0 20px 50px rgba(2, 6, 23, 0.45), 0 0 40px rgba(56, 189, 248, 0.18)" }}
+              >
                 <div className="flex flex-col justify-center items-center gap-4">
-                  <div style={{ width: "180px", height: "180px", borderRadius: "1.5rem", background: "rgba(0,0,0,0.3)", boxShadow: "0 8px 32px rgba(0,0,0,0.25)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <div
+                    className="w-[180px] h-[180px] rounded-3xl border border-sky-200/30 bg-sky-400/10 flex items-center justify-center"
+                    style={{ boxShadow: "0 0 36px rgba(56, 189, 248, 0.25)" }}
+                  >
                     <img src="/codeclub1.png" alt="Code Club" style={{ width: "140px", height: "140px", objectFit: "contain" }} className="mx-auto" />
                   </div>
-                  <div className="text-2xl font-bold">CoDE Club</div>
+                  <div className="text-2xl font-bold text-white">CoDE Club</div>
                 </div>
               </div>
             </div>

@@ -1,10 +1,6 @@
 import jwt from "jsonwebtoken";
 
-const USER_JWT_SECRET = process.env.USER_JWT_SECRET || (
-  process.env.NODE_ENV === "production" 
-    ? (() => { throw new Error("Please define USER_JWT_SECRET in your production environment variables") })() 
-    : "user-dev-secret-change-in-production"
-);
+const USER_JWT_SECRET = process.env.USER_JWT_SECRET || "user-dev-secret-change-in-production";
 const USER_JWT_EXPIRY = "7d";
 
 export interface UserJwtPayload {

@@ -119,8 +119,8 @@ export function Members() {
         </div>
         <div className="flex flex-col items-center justify-center py-24 glass-card rounded-3xl border border-dashed border-white/20">
           <div className="w-20 h-20 rounded-full flex items-center justify-center mb-6"
-            style={{ background: "linear-gradient(135deg, var(--accent-blue), var(--accent-indigo))" }}>
-            <UserX className="h-10 w-10 text-white" />
+            style={{ background: "linear-gradient(135deg, #ffffff 0%, #7dd3fc 55%, #38bdf8 100%)" }}>
+            <UserX className="h-10 w-10 text-slate-950" />
           </div>
           <h3 className="text-2xl font-bold text-foreground mb-3">No Members Yet</h3>
           <p className="text-muted-foreground text-center max-w-sm">

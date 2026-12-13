@@ -11,7 +11,8 @@ export async function GET(
   const authResponse = await checkAuth();
   if (authResponse) return authResponse;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return NextResponse.json({ error: "Database offline" }, { status: 503 });
   const { id: eventId } = await params;
 
   try {
@@ -41,7 +42,8 @@ export async function DELETE(
   const authResponse = await checkAuth();
   if (authResponse) return authResponse;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return NextResponse.json({ error: "Database offline" }, { status: 503 });
   // `id` here is eventId, but we need regId from searchParams
   const searchParams = req.nextUrl.searchParams;
   const regId = searchParams.get("regId");

@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db/mongodb";
 import Registration from "@/models/registration";
 import Event from "@/models/events";
@@ -9,7 +9,10 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) {
+    return NextResponse.json({ error: "Service temporarily unavailable (database offline)" }, { status: 503 });
+  }
   const { id: eventId } = await params;
 
   // Fetch event to validate constraints

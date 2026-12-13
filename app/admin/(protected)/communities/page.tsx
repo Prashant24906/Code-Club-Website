@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { useEffect, useState } from "react"
 import AdminNavbar from "@/components/admin/admin-navbar"
@@ -11,7 +11,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter as AlertFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { toast } from "sonner"
 import Link from "next/link"
-import { Plus, Edit, Trash2, ExternalLink, Users, MessageCircle } from "lucide-react"
+import { Plus, Edit, Trash2, ExternalLink, Users, MessageCircle, Sparkles } from "lucide-react"
+import {
+  listCommunities,
+  createCommunity,
+  updateCommunity,
+  deleteCommunity,
+  seedDefaultCommunities,
+} from "@/lib/firebase/firestore-service"
+import { useDataCache } from "@/lib/cache/data-cache"
 
 type Community = {
   _id: string
@@ -61,6 +69,8 @@ export default function AdminCommunitiesPage() {
 
   // Delete confirm
   const [deleteTarget, setDeleteTarget] = useState<Community | null>(null)
+  const [seeding, setSeeding] = useState(false)
+  const { invalidate } = useDataCache()
 
   useEffect(() => {
     fetchCommunities()
@@ -69,8 +79,7 @@ export default function AdminCommunitiesPage() {
   async function fetchCommunities() {
     setLoading(true)
     try {
-      const res = await fetch("/api/communities")
-      const data = await res.json()
+      const data = await listCommunities()
       setCommunities(data)
     } catch {
       toast.error("Failed to load communities")
@@ -79,25 +88,37 @@ export default function AdminCommunitiesPage() {
     }
   }
 
+  async function handleSeedDefaults() {
+    setSeeding(true)
+    try {
+      const seeded = await seedDefaultCommunities()
+      setCommunities(seeded)
+      invalidate()
+      toast.success("Default communities seeded!")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to seed communities")
+    } finally {
+      setSeeding(false)
+    }
+  }
+
   // ── ADD ──────────────────────────────────────────────────────────────────────
   async function handleAdd() {
     if (!addForm.name.trim() || !addForm.description.trim()) return
     setAddSaving(true)
     try {
-      const res = await fetch("/api/communities", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...addForm, id: addForm.id || addForm.name.toLowerCase().replace(/\s+/g, "-") }),
+      const created = await createCommunity({
+        ...addForm,
+        id: addForm.id || addForm.name.toLowerCase().replace(/\s+/g, "-"),
       })
-      if (!res.ok) throw new Error()
-      const created = await res.json()
-      setCommunities((prev) => [...prev, created])
+      setCommunities((prev) => [created, ...prev])
+      invalidate()
       setAddOpen(false)
       setAddForm(BLANK)
       setAddTagInput("")
       toast.success("Community added!")
-    } catch {
-      toast.error("Failed to add community")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to add community")
     } finally {
       setAddSaving(false)
     }
@@ -114,19 +135,15 @@ export default function AdminCommunitiesPage() {
     if (!editForm || !editForm.name.trim() || !editForm.description.trim()) return
     setEditSaving(true)
     try {
-      const res = await fetch("/api/communities", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editForm),
-      })
-      if (!res.ok) throw new Error()
-      const updated = await res.json()
+      const { _id, ...rest } = editForm
+      const updated = await updateCommunity(_id, rest)
       setCommunities((prev) => prev.map((c) => (c._id === updated._id ? updated : c)))
+      invalidate()
       setEditOpen(false)
       setEditForm(null)
       toast.success("Community updated!")
-    } catch {
-      toast.error("Failed to update community")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update community")
     } finally {
       setEditSaving(false)
     }
@@ -135,16 +152,12 @@ export default function AdminCommunitiesPage() {
   // ── DELETE ────────────────────────────────────────────────────────────────────
   async function handleDelete(c: Community) {
     try {
-      const res = await fetch("/api/communities", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ _id: c._id }),
-      })
-      if (!res.ok) throw new Error()
+      await deleteCommunity(c._id)
       setCommunities((prev) => prev.filter((x) => x._id !== c._id))
+      invalidate()
       toast.success("Community deleted!")
-    } catch {
-      toast.error("Failed to delete community")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete community")
     } finally {
       setDeleteTarget(null)
     }
@@ -207,7 +220,11 @@ export default function AdminCommunitiesPage() {
         ) : communities.length === 0 ? (
           <Card className="glass-card p-12 text-center">
             <MessageCircle className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-            <p className="text-muted-foreground">No communities yet. Add one above.</p>
+            <p className="text-muted-foreground mb-4">No communities yet. Add one above or seed the default communities.</p>
+            <Button onClick={handleSeedDefaults} disabled={seeding} variant="outline" className="mx-auto">
+              <Sparkles className="h-4 w-4 mr-2" />
+              {seeding ? "Seeding…" : "Seed Default Communities"}
+            </Button>
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

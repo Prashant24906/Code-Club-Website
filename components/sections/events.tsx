@@ -8,7 +8,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { Calendar, MapPin, Clock, ChevronLeft, ChevronRight, Loader2 } from "lucide-react"
 import { Markdown } from "../ui/markdown"
 import { useCachedEvents } from "@/lib/cache/data-cache"
-import ElectricBorder from "../shared/ElectricBorder"
+import { getSiteSettings, listEventsPage } from "@/lib/firebase/firestore-service"
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -179,18 +179,36 @@ export function Events() {
   const [pastTotal, setPastTotal] = useState<number | null>(cachedEvents.past?.total ?? null)
   const [pastLoading, setPastLoading] = useState(cachedEvents.past === null)
 
-  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null)
   const [eventAspectById, setEventAspectById] = useState<Record<string, "square" | "portrait">>({})
   const sectionRef = useRef<HTMLElement>(null)
   const router = useRouter()
   const [navigatingId, setNavigatingId] = useState<string | null>(null)
 
   useEffect(() => {
-    fetch("/api/admin/settings")
-      .then((r) => r.json())
+    getSiteSettings()
       .then((data) => setEventsEnabled(data.eventsEnabled ?? true))
       .catch(() => setEventsEnabled(true))
   }, [])
+
+  // Sync cache once page-1 upcoming events arrive
+  useEffect(() => {
+    if (upcomingPage === 1 && cachedEvents.upcoming !== null) {
+      setUpcomingEvents(cachedEvents.upcoming.events)
+      setUpcomingTotalPages(cachedEvents.upcoming.totalPages)
+      setUpcomingTotal(cachedEvents.upcoming.total)
+      setUpcomingLoading(false)
+    }
+  }, [upcomingPage, cachedEvents.upcoming])
+
+  // Sync cache once page-1 past events arrive
+  useEffect(() => {
+    if (pastPage === 1 && cachedEvents.past !== null) {
+      setPastEvents(cachedEvents.past.events)
+      setPastTotalPages(cachedEvents.past.totalPages)
+      setPastTotal(cachedEvents.past.total)
+      setPastLoading(false)
+    }
+  }, [pastPage, cachedEvents.past])
 
   // Fetch upcoming events — skip page 1 if already seeded from cache
   useEffect(() => {
@@ -198,9 +216,7 @@ export function Events() {
     const load = async () => {
       setUpcomingLoading(true)
       try {
-        const totalParam = upcomingTotal !== null && upcomingPage > 1 ? `&knownTotal=${upcomingTotal}` : ""
-        const res = await fetch(`/api/events?page=${upcomingPage}&limit=${UPCOMING_LIMIT}&type=upcoming${totalParam}`)
-        const data = await res.json()
+        const data = await listEventsPage(upcomingPage, UPCOMING_LIMIT, "upcoming")
         setUpcomingEvents(data.events ?? [])
         setUpcomingTotalPages(data.totalPages ?? 1)
         if (data.total !== undefined) setUpcomingTotal(data.total)
@@ -220,9 +236,7 @@ export function Events() {
     const load = async () => {
       setPastLoading(true)
       try {
-        const totalParam = pastTotal !== null && pastPage > 1 ? `&knownTotal=${pastTotal}` : ""
-        const res = await fetch(`/api/events?page=${pastPage}&limit=${PAST_LIMIT}&type=past${totalParam}`)
-        const data = await res.json()
+        const data = await listEventsPage(pastPage, PAST_LIMIT, "past")
         setPastEvents(data.events ?? [])
         setPastTotalPages(data.totalPages ?? 1)
         if (data.total !== undefined) setPastTotal(data.total)
@@ -283,12 +297,7 @@ export function Events() {
     return () => ctx.revert()
   }, [isLoading])
 
-  const isUpcomingEvent = (e: Event) => new Date(e.date) >= new Date()
 
-  const handleRegister = (e: React.MouseEvent, formLink: string) => {
-    e.stopPropagation()
-    window.open(formLink, "_blank", "noopener,noreferrer")
-  }
 
   if (!eventsEnabled) {
     return (

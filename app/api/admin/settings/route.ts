@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
 import { verifyToken } from "@/lib/auth/jwt"
 import {connectDB} from "@/lib/db/mongodb"
 import Settings from "@/models/settings"
@@ -11,7 +11,14 @@ function isAdminAuthed(req: NextRequest) {
 
 // Public GET — quiz/events pages read this
 export async function GET() {
-  await connectDB()
+  const conn = await connectDB()
+  if (!conn) {
+    return NextResponse.json({
+      quizEnabled: false,
+      eventsEnabled: true,
+      registeredUsersDisplayCount: 0,
+    })
+  }
   // findOneAndUpdate with upsert ensures the document exists
   const settings = await Settings.findOneAndUpdate(
     { key: "global" },
@@ -30,7 +37,10 @@ export async function PUT(req: NextRequest) {
   if (!isAdminAuthed(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
-  await connectDB()
+  const conn = await connectDB()
+  if (!conn) {
+    return NextResponse.json({ error: "Database offline" }, { status: 503 })
+  }
   const { quizEnabled, eventsEnabled, registeredUsersDisplayCount } = await req.json()
   const settings = await Settings.findOneAndUpdate(
     { key: "global" },

@@ -6,6 +6,8 @@ import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { Button } from "@/components/ui/button"
 import { Linkedin, Instagram, Send, CheckCircle2 } from "lucide-react"
 import { toast } from "sonner"
+import { useFirebase } from "@/lib/firebase/provider"
+import { submitContactMessage } from "@/lib/firebase/firestore-service"
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -13,9 +15,25 @@ const initialFormData = { firstName: "", lastName: "", email: "", subject: "", m
 
 export function Contact() {
   const sectionRef = useRef<HTMLElement>(null)
+  const { user, profile, signInWithGoogle } = useFirebase()
   const [isLoading, setIsLoading] = useState(false)
   const [isSubmitted, setIsSubmitted] = useState(false)
   const [formData, setFormData] = useState(initialFormData)
+
+  useEffect(() => {
+    if (user || profile) {
+      const full = (profile?.fullName || user?.displayName || "").trim()
+      const parts = full.split(/\s+/)
+      const first = parts[0] || ""
+      const last = parts.slice(1).join(" ") || ""
+      setFormData((prev) => ({
+        ...prev,
+        firstName: prev.firstName || first,
+        lastName: prev.lastName || last,
+        email: prev.email || profile?.email || user?.email || "",
+      }))
+    }
+  }, [user, profile])
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -49,21 +67,28 @@ export function Contact() {
     e.preventDefault()
     setIsLoading(true)
     try {
-      const response = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      })
-      if (response.ok) {
-        toast.success("Message sent successfully!")
-        setFormData(initialFormData)
-        setIsSubmitted(true)
-      } else {
-        toast.error("Failed to send message. Please try again.")
+      let activeUser = user
+      if (!activeUser) {
+        activeUser = await signInWithGoogle()
       }
+      if (!activeUser) {
+        toast.error("Please sign in with Google to send a message.")
+        return
+      }
+      await submitContactMessage({
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        email: formData.email || activeUser.email || "",
+        subject: formData.subject,
+        message: formData.message,
+      })
+      toast.success("Message sent successfully!")
+      setFormData(initialFormData)
+      setIsSubmitted(true)
     } catch (error) {
       console.error("Form submission error:", error)
-      toast.error("An error occurred. Please try again.")
+      const msg = error instanceof Error ? error.message : "Failed to send message. Please try again."
+      toast.error(msg)
     } finally {
       setIsLoading(false)
     }
@@ -82,13 +107,18 @@ export function Contact() {
                   </div>
                   <h3 className="text-2xl font-bold mb-2">We received your message</h3>
                   <p className="text-muted-foreground mb-6">Thank you for contacting us. We will get back to you soon.</p>
-                  <Button type="button" onClick={() => setIsSubmitted(false)} className="w-full md:w-auto px-6 py-3" style={{ background: `linear-gradient(135deg, var(--accent-blue), var(--accent-indigo))` }}>
+                  <Button type="button" onClick={() => setIsSubmitted(false)} className="w-full md:w-auto px-6 py-3 text-slate-950 font-bold" style={{ background: "linear-gradient(135deg, #ffffff 0%, #7dd3fc 55%, #38bdf8 100%)" }}>
                     Submit Another Response
                   </Button>
                 </div>
               ) : (
                 <>
-                  <h3 className="text-2xl font-bold mb-6">Send us a Message</h3>
+                  <h3 className="text-2xl font-bold mb-2">Send us a Message</h3>
+                  {!user && (
+                    <p className="text-xs text-sky-200/80 mb-5">
+                      You will be asked to confirm with Google Sign-In when submitting so admins can reply reliably.
+                    </p>
+                  )}
                   <form className="space-y-6" onSubmit={handleSubmit}>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <input type="text" name="firstName" placeholder="First Name" value={formData.firstName} onChange={handleChange} required className="glass rounded-lg px-4 py-3 text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent-blue transition-all" />
@@ -97,7 +127,7 @@ export function Contact() {
                     <input type="email" name="email" placeholder="Email Address" value={formData.email} onChange={handleChange} required className="w-full glass rounded-lg px-4 py-3 text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent-blue transition-all" />
                     <input type="text" name="subject" placeholder="Subject" value={formData.subject} onChange={handleChange} required className="w-full glass rounded-lg px-4 py-3 text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent-blue transition-all" />
                     <textarea name="message" placeholder="Your Message" rows={5} value={formData.message} onChange={handleChange} required className="w-full glass rounded-lg px-4 py-3 text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent-blue transition-all resize-none" />
-                    <Button type="submit" disabled={isLoading} className="w-full py-3 hover:scale-[1.02] transition-transform" style={{ background: `linear-gradient(135deg, var(--accent-blue), var(--accent-indigo))` }}>
+                    <Button type="submit" disabled={isLoading} className="w-full py-3 text-slate-950 font-bold hover:scale-[1.02] transition-transform" style={{ background: "linear-gradient(135deg, #ffffff 0%, #7dd3fc 55%, #38bdf8 100%)" }}>
                       <Send className="h-4 w-4 mr-2" />
                       {isLoading ? "Sending..." : "Send Message"}
                     </Button>
@@ -116,7 +146,7 @@ export function Contact() {
             </div>
             <div className="flex items-center gap-3">
               {socialLinks.map((social) => (
-                <a key={social.label} href={social.href} aria-label={social.label} className={`inline-flex items-center justify-center h-11 w-11 rounded-full glass hover:bg-white/10 transition-all hover:-translate-y-0.5 hover:scale-[1.08] ${social.color}`}>
+                <a key={social.label} href={social.href} target="_blank" rel="noopener noreferrer" aria-label={social.label} className={`inline-flex items-center justify-center h-11 w-11 rounded-full glass hover:bg-white/10 transition-all hover:-translate-y-0.5 hover:scale-[1.08] ${social.color}`}>
                   <social.icon className="h-5 w-5" />
                 </a>
               ))}

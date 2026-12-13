@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { useRef, useEffect, useState } from "react"
 import { gsap } from "gsap"
@@ -9,6 +9,12 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { useCachedCommunities, useDataCache } from "@/lib/cache/data-cache"
+import {
+  getSiteSettings,
+  listCommunities,
+  listAllEvents,
+  listMembers,
+} from "@/lib/firebase/firestore-service"
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -71,18 +77,10 @@ export function Community() {
   const [loading, setLoading] = useState(cachedCommunities === null)
   const [eventsCount, setEventsCount] = useState<number | null>(cachedEventsCount)
   const [clubMembersCount, setClubMembersCount] = useState<number | null>(cachedMembersCount)
-  const [registeredUsersCount, setRegisteredUsersCount] = useState(0)
 
   // Fetch the manually-set display count from settings (one-shot)
   useEffect(() => {
-    fetch("/api/admin/settings")
-      .then((r) => r.json())
-      .then((data) => {
-        if (typeof data.registeredUsersDisplayCount === "number" && data.registeredUsersDisplayCount > 0) {
-          setRegisteredUsersCount(data.registeredUsersDisplayCount)
-        }
-      })
-      .catch(() => {})
+    getSiteSettings().catch(() => {})
   }, [])
 
   // Fetch only what the cache doesn't already have
@@ -95,14 +93,14 @@ export function Community() {
       return
     }
     Promise.all([
-      fetch("/api/communities").then((r) => r.json()),
-      fetch("/api/events").then((r) => r.json()),
-      fetch("/api/members").then((r) => r.json()),
+      listCommunities(),
+      listAllEvents(),
+      listMembers(),
     ])
       .then(([comData, evData, mbData]) => {
-        setCommunities(Array.isArray(comData) ? comData : [])
-        setEventsCount(Array.isArray(evData) ? evData.length : (evData?.total ?? 0))
-        setClubMembersCount(Array.isArray(mbData) ? mbData.length : 0)
+        setCommunities(comData)
+        setEventsCount(evData.length)
+        setClubMembersCount(mbData.length)
       })
       .catch(() => {})
       .finally(() => setLoading(false))

@@ -1,0 +1,650 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicit administrator role assignment keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the admin user."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Email address of the admin."
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the granting admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered CoDE Club member profile containing PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified account email address."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Display handle."
+        },
+        "fullName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Student full name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Avatar URL."
+        },
+        "year": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Academic year (FY, SY, TY, BE, Passout)."
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Academic department."
+        },
+        "division": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Class division."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "email", "username", "createdAt", "updatedAt"]
+    },
+    "ClubEvent": {
+      "title": "ClubEvent",
+      "description": "CoDE Club event listing with registration settings and prize pool.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Event title."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "description": "ISO date or YYYY-MM-DD string."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000,
+          "description": "Markdown description."
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Venue name."
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Time display string."
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Primary poster URL."
+        },
+        "images": {
+          "type": "array",
+          "description": "Bounded list of up to 10 image URLs."
+        },
+        "googleFormLink": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional external Google Form URL."
+        },
+        "whatsappLink": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional WhatsApp invite link revealed after registration."
+        },
+        "minTeamSize": {
+          "type": "number",
+          "description": "Minimum team size if team event."
+        },
+        "maxTeamSize": {
+          "type": "number",
+          "description": "Maximum team size if team event."
+        },
+        "teamNameLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Custom label for team name."
+        },
+        "prizePool": {
+          "type": "array",
+          "description": "Bounded list of up to 10 prize tiers."
+        },
+        "registrationStartTime": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional ISO timestamp when registration opens."
+        },
+        "registrationCloseTime": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional ISO timestamp when registration closes."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID that created the event."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["title", "date", "description", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "Student registration for a specific event (contains PII).",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent event document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of registrant."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Registrant or team leader name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Registrant email."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Phone number."
+        },
+        "year": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Academic year."
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Academic department."
+        },
+        "division": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Class division."
+        },
+        "teamName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional team name."
+        },
+        "teammates": {
+          "type": "array",
+          "description": "Bounded list of up to 19 teammate objects."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server registration timestamp."
+        }
+      },
+      "required": ["eventId", "ownerId", "name", "email", "createdAt"]
+    },
+    "Community": {
+      "title": "Community",
+      "description": "WhatsApp developer community group managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Slug identifier."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Community display name."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Community summary."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "description": "Hex accent color."
+        },
+        "members": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Member count badge label (e.g. 80+)."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 20 topic tags."
+        },
+        "whatsappLink": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "WhatsApp invite link."
+        },
+        "isMain": {
+          "type": "boolean",
+          "description": "Whether this is the main general community."
+        },
+        "iconName": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Lucide icon key."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "name", "description", "color", "members", "tags", "whatsappLink", "isMain", "iconName", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ClubMember": {
+      "title": "ClubMember",
+      "description": "Public CoDE Club team member profile.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Member name."
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Club role."
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Department name."
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Avatar image URL."
+        },
+        "isHead": {
+          "type": "boolean",
+          "description": "Department lead flag."
+        },
+        "isCoreLeader": {
+          "type": "boolean",
+          "description": "Executive leadership flag."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["name", "role", "department", "image", "isHead", "isCoreLeader", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Quiz": {
+      "title": "Quiz",
+      "description": "Coding quiz with bounded question list.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Quiz title."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional summary."
+        },
+        "questions": {
+          "type": "array",
+          "description": "Up to 100 structured MCQ question objects."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["title", "questions", "createdBy", "createdAt", "updatedAt"]
+    },
+    "QuizResult": {
+      "title": "QuizResult",
+      "description": "PII-free quiz submission displayed on leaderboards.",
+      "type": "object",
+      "properties": {
+        "quizId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent quiz document ID."
+        },
+        "quizTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Quiz title."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Submitting user's UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Public display name for leaderboard (no email/phone)."
+        },
+        "score": {
+          "type": "number",
+          "description": "Number of correct answers."
+        },
+        "total": {
+          "type": "number",
+          "description": "Total number of questions."
+        },
+        "timeTaken": {
+          "type": "number",
+          "description": "Completion time in seconds."
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp string for sorting display."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server submission timestamp."
+        }
+      },
+      "required": ["quizId", "quizTitle", "ownerId", "name", "score", "total", "timeTaken", "completedAt", "createdAt"]
+    },
+    "GlobalSettings": {
+      "title": "GlobalSettings",
+      "description": "Site-wide feature flags and fallback stats controlled by admins.",
+      "type": "object",
+      "properties": {
+        "quizEnabled": {
+          "type": "boolean",
+          "description": "Whether quiz section is enabled."
+        },
+        "eventsEnabled": {
+          "type": "boolean",
+          "description": "Whether events section is enabled."
+        },
+        "registeredUsersDisplayCount": {
+          "type": "number",
+          "description": "Fallback display count for Hero & Communities."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID that last saved settings."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["quizEnabled", "eventsEnabled", "registeredUsersDisplayCount", "updatedBy", "updatedAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Contact form inquiry stored privately for admins (contains PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Verified sender UID."
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Sender first name."
+        },
+        "lastName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Sender last name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Sender email address."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Message subject."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Inquiry body."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server submission timestamp."
+        }
+      },
+      "required": ["ownerId", "firstName", "lastName", "email", "subject", "message", "createdAt"]
+    },
+    "AdminPasscodeRecord": {
+      "title": "AdminPasscodeRecord",
+      "description": "One-time hashed fallback passcode protecting Firebase admin password updates when env secret is unset.",
+      "type": "object",
+      "properties": {
+        "salt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "description": "Hex-encoded random salt."
+        },
+        "hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 256,
+          "description": "Hex-encoded scrypt hash of the change-password passcode."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Admin UID that claimed the passcode."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["salt", "hash", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role grants keyed by user UID."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User account profiles with PII isolated to owner and admins."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ClubEvent" },
+      "description": "Publicly readable events managed by admins."
+    },
+    "/events/{eventId}/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/EventRegistration" },
+      "description": "Event registrations scoped to owner and admins."
+    },
+    "/communities/{communityId}": {
+      "schema": { "$ref": "#/entities/Community" },
+      "description": "WhatsApp developer communities managed by admins."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ClubMember" },
+      "description": "Public CoDE Club team roster managed by admins."
+    },
+    "/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/Quiz" },
+      "description": "Coding quizzes managed by admins."
+    },
+    "/quizResults/{resultId}": {
+      "schema": { "$ref": "#/entities/QuizResult" },
+      "description": "PII-free quiz scores and completion times for leaderboards."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GlobalSettings" },
+      "description": "Site feature toggles (document ID: global)."
+    },
+    "/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Private contact inquiries readable only by admins."
+    },
+    "/adminSecurity/{docId}": {
+      "schema": { "$ref": "#/entities/AdminPasscodeRecord" },
+      "description": "Immutable admin security record (document ID: passcode)."
+    }
+  }
+}

@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { useEffect, useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button"
 import Link from "next/link"
 import { AdminNavbar } from "@/components/admin/admin-navbar"
 import { ParticleBackground } from "@/components/layout/particle-background"
+import { toast } from "sonner"
+import { listQuizzes, createQuiz, deleteQuiz as deleteQuizDoc } from "@/lib/firebase/firestore-service"
+import { useDataCache } from "@/lib/cache/data-cache"
 
 type Option = { id: string; text: string; isCorrect: boolean }
 type Question = { id: string; text: string; options: Option[] }
@@ -20,20 +23,22 @@ export default function AdminQuizzesPage() {
   const [description, setDescription] = useState("")
   const [questions, setQuestions] = useState<Question[]>([])
   const [loading, setLoading] = useState(false)
+  const { invalidate } = useDataCache()
 
   useEffect(() => {
     async function fetchQuizzes() {
       setLoading(true)
       try {
-        const res = await fetch("/api/quiz")
-        const data = await res.json()
-        setQuizzes(data.map((q: any) => ({
-          id: q._id || q.id,
+        const data = await listQuizzes()
+        setQuizzes(data.map((q) => ({
+          id: q._id || q.id || "",
           title: q.title,
           description: q.description,
           questions: q.questions || [],
         })))
-      } catch {}
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to load quizzes")
+      }
       setLoading(false)
     }
     fetchQuizzes()
@@ -95,35 +100,38 @@ export default function AdminQuizzesPage() {
     if (!canSave) return
     setLoading(true)
     try {
-      const res = await fetch("/api/quiz", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: title.trim(), description: description.trim() || undefined, questions }),
+      const created = await createQuiz({
+        title: title.trim(),
+        description: description.trim() || undefined,
+        questions,
       })
-      const created = await res.json()
       setQuizzes((prev) => [{
-        id: created._id || created.id,
+        id: created._id || created.id || "",
         title: created.title,
         description: created.description,
         questions: created.questions || [],
       }, ...prev])
+      invalidate()
       setTitle("")
       setDescription("")
       setQuestions([])
-    } catch {}
+      toast.success("Quiz created!")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create quiz")
+    }
     setLoading(false)
   }
 
   async function deleteQuiz(id: string) {
     setLoading(true)
     try {
-      await fetch("/api/quiz", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
-      })
+      await deleteQuizDoc(id)
       setQuizzes((prev) => prev.filter((q) => q.id !== id))
-    } catch {}
+      invalidate()
+      toast.success("Quiz deleted")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete quiz")
+    }
     setLoading(false)
   }
 

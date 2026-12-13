@@ -1,19 +1,19 @@
-﻿"use client"
+"use client"
 
 import { Toaster } from "sonner"
 import React from "react"
+import { FirebaseErrorBoundary, FirebaseProvider } from "@/lib/firebase/provider"
 import { DataCacheProvider } from "@/lib/cache/data-cache"
-import { GoogleOAuthProvider } from "@react-oauth/google"
 
 export default function Providers({ children }: { children: React.ReactNode }) {
-  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID 
-
   return (
-    <GoogleOAuthProvider clientId={clientId}>
-      <DataCacheProvider>
-        {children}
-        <Toaster position="top-right" richColors />
-      </DataCacheProvider>
-    </GoogleOAuthProvider>
+    <FirebaseErrorBoundary>
+      <FirebaseProvider>
+        <DataCacheProvider>
+          {children}
+          <Toaster position="top-right" richColors />
+        </DataCacheProvider>
+      </FirebaseProvider>
+    </FirebaseErrorBoundary>
   )
 }

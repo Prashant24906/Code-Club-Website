@@ -1,9 +1,9 @@
-﻿import { connectDB } from "@/lib/db/mongodb";
+import { connectDB } from "@/lib/db/mongodb";
 import Event from "@/models/events";
 import { checkAuth } from "@/lib/auth/auth-check";
 
 export async function GET(request: Request) {
-  await connectDB();
+  const conn = await connectDB();
 
   const { searchParams } = new URL(request.url);
   const pageParam = searchParams.get("page");
@@ -11,6 +11,17 @@ export async function GET(request: Request) {
   const type = searchParams.get("type"); // "upcoming" | "past" | null (all)
   // Client can pass the total from a previous fetch to skip countDocuments
   const knownTotalParam = searchParams.get("knownTotal");
+
+  if (!conn) {
+    if (!pageParam) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    const page = Math.max(1, parseInt(pageParam, 10) || 1);
+    return new Response(
+      JSON.stringify({ events: [], total: 0, totalPages: 0, currentPage: page }),
+      { status: 200 }
+    );
+  }
 
   // If no page param, return all events as a plain array (admin page compat)
   if (!pageParam) {
@@ -56,7 +67,8 @@ export async function POST(request: Request) {
   const authErr = await checkAuth();
   if (authErr) return authErr;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return new Response(JSON.stringify({ error: "Database offline" }), { status: 503 });
   const data = await request.json();
   const event = await Event.create(data);
   return new Response(JSON.stringify(event), { status: 201 });
@@ -66,7 +78,8 @@ export async function PUT(request: Request) {
   const authErr = await checkAuth();
   if (authErr) return authErr;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return new Response(JSON.stringify({ error: "Database offline" }), { status: 503 });
   const { id, ...data } = await request.json();
   const updated = await Event.findByIdAndUpdate(id, data, { new: true });
   return new Response(JSON.stringify(updated), { status: 200 });
@@ -76,7 +89,8 @@ export async function DELETE(request: Request) {
   const authErr = await checkAuth();
   if (authErr) return authErr;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return new Response(JSON.stringify({ error: "Database offline" }), { status: 503 });
   const { id } = await request.json();
   await Event.findByIdAndDelete(id);
   return new Response(JSON.stringify({ message: "Deleted" }), { status: 200 });

@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { verifyUserToken } from "@/lib/auth/user-jwt";
 import { connectDB } from "@/lib/db/mongodb";
 import User from "@/models/user";
@@ -11,7 +11,8 @@ export async function GET(req: NextRequest) {
   const payload = verifyUserToken(token);
   if (!payload) return NextResponse.json({ error: "Invalid or expired token" }, { status: 401 });
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return NextResponse.json({ error: "Database offline" }, { status: 503 });
   const user = await User.findById(payload.id).select("-passwordHash").lean();
   if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
@@ -43,7 +44,8 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "Invalid division value" }, { status: 400 });
   }
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return NextResponse.json({ error: "Database offline" }, { status: 503 });
   const updated = await User.findByIdAndUpdate(
     payload.id,
     {

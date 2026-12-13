@@ -38,22 +38,29 @@ export function Footer() {
   const year = new Date().getFullYear()
 
   return (
-    <footer className="mt-8 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+    <footer className="mt-8 border-t" style={{ borderColor: "rgba(186, 230, 253, 0.16)" }}>
       {/* ── Contact CTA Banner ─────────────────────────────────────────── */}
       <div className="px-4 py-14">
-        <div className="max-w-6xl mx-auto glass-card rounded-3xl p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto glass-card relative overflow-hidden rounded-3xl p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-8">
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-px"
+            style={{ background: "linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.75), rgba(52, 211, 153, 0.5), transparent)" }}
+          />
           <div>
-            <h2 className="text-3xl md:text-4xl font-black mb-2 text-foreground">
+            <h2 className="text-3xl md:text-4xl font-black mb-2 text-white">
               Have a question?
             </h2>
-            <p className="text-muted-foreground max-w-md">
+            <p className="text-slate-100/85 max-w-md">
               Reach out to us — we&apos;d love to hear from you and help you get started with CoDE Club.
             </p>
           </div>
           <Link
             href="/contact"
-            className="group inline-flex items-center gap-2.5 px-8 py-3.5 rounded-2xl text-white font-bold text-sm transition-all duration-300 hover:scale-105 shrink-0"
-            style={{ background: "linear-gradient(135deg,#38bdf8,#6366f1)", boxShadow: "0 8px 24px rgba(56,189,248,0.3)" }}
+            className="group inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full text-slate-950 font-bold text-sm transition-all duration-300 hover:scale-105 shrink-0"
+            style={{
+              background: "linear-gradient(135deg, #ffffff 0%, #7dd3fc 55%, #38bdf8 100%)",
+              boxShadow: "0 8px 30px rgba(56, 189, 248, 0.38)",
+            }}
           >
             <Mail size={16} />
             Contact Us
@@ -71,18 +78,18 @@ export function Footer() {
             <Link href="/" className="flex items-center gap-3 group w-fit">
               <div
                 className="relative size-10 rounded-xl overflow-hidden border shrink-0"
-                style={{ borderColor: "#38bdf840", background: "#38bdf815", boxShadow: "0 0 16px #38bdf830" }}
+                style={{ borderColor: "rgba(186, 230, 253, 0.4)", background: "rgba(56, 189, 248, 0.14)", boxShadow: "0 0 20px rgba(56, 189, 248, 0.3)" }}
               >
                 <Image src="/codeclub1.png" alt="CoDE Club" fill sizes="40px" className="object-contain p-1.5" />
               </div>
               <span
-                className="text-lg font-black uppercase tracking-widest"
-                style={{ color: "#38bdf8", textShadow: "0 0 20px #38bdf860" }}
+                className="text-lg font-black uppercase tracking-widest text-white"
+                style={{ textShadow: "0 0 20px rgba(56, 189, 248, 0.5)" }}
               >
                 CoDE Club
               </span>
             </Link>
-            <p className="text-sm text-muted-foreground leading-relaxed max-w-xs">
+            <p className="text-sm text-slate-200/85 leading-relaxed max-w-xs">
               A student-driven tech community at PES Modern College of Engineering — building, learning, and innovating together.
             </p>
 
@@ -106,15 +113,15 @@ export function Footer() {
 
           {/* Quick links + contact column */}
           <div className="space-y-5">
-            <h3 className="text-sm font-black uppercase tracking-widest text-foreground">Quick Links</h3>
+            <h3 className="text-sm font-black uppercase tracking-widest text-white">Quick Links</h3>
             <ul className="space-y-2.5">
               {NAV_LINKS.map((l) => (
                 <li key={l.label}>
                   <Link
                     href={l.href}
-                    className="text-sm text-muted-foreground hover:text-foreground transition-colors duration-200 flex items-center gap-2 group"
+                    className="text-sm text-slate-200/85 hover:text-white transition-colors duration-200 flex items-center gap-2 group"
                   >
-                    <ArrowRight size={11} className="opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition-all duration-200" />
+                    <ArrowRight size={11} className="text-sky-300 opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition-all duration-200" />
                     {l.label}
                   </Link>
                 </li>
@@ -122,14 +129,14 @@ export function Footer() {
             </ul>
 
             <div className="pt-2 space-y-2">
-              <h3 className="text-sm font-black uppercase tracking-widest text-foreground">Contact</h3>
-              <div className="flex items-start gap-2 text-sm text-muted-foreground">
-                <MapPin size={14} className="mt-0.5 shrink-0 text-sky-400" />
+              <h3 className="text-sm font-black uppercase tracking-widest text-white">Contact</h3>
+              <div className="flex items-start gap-2 text-sm text-slate-200/85">
+                <MapPin size={14} className="mt-0.5 shrink-0 text-sky-300" />
                 <span>PES Modern College of Engineering,<br />Shivajinagar, Pune – 411005, Maharashtra</span>
               </div>
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Mail size={14} className="shrink-0 text-sky-400" />
-                <a href="mailto:codeclub@pesmcoe.ac.in" className="hover:text-foreground transition-colors">
+              <div className="flex items-center gap-2 text-sm text-slate-200/85">
+                <Mail size={14} className="shrink-0 text-sky-300" />
+                <a href="mailto:codeclub@pesmcoe.ac.in" className="hover:text-white transition-colors">
                   codeclub@pesmcoe.ac.in
                 </a>
               </div>
@@ -138,8 +145,8 @@ export function Footer() {
 
           {/* Google Map column */}
           <div className="space-y-3">
-            <h3 className="text-sm font-black uppercase tracking-widest text-foreground">Find Us</h3>
-            <div className="mt-4 overflow-hidden rounded-lg border border-white/10">
+            <h3 className="text-sm font-black uppercase tracking-widest text-white">Find Us</h3>
+            <div className="mt-4 overflow-hidden rounded-xl border border-sky-200/25">
                 <iframe
                   src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3783.059432658117!2d73.84392477501309!3d18.52619818256863!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bc2c088d031393d%3A0x3f92335c2e5c8400!2sP.E.S.%20Modern%20College%20of%20Engineering!5e0!3m2!1sen!2sin!4v1712001222416!5m2!1sen!2sin"
                   width="100%"
@@ -156,8 +163,8 @@ export function Footer() {
       </div>
 
       {/* ── Bottom bar ────────────────────────────────────────────────── */}
-      <div className="border-t px-4 py-5" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
+      <div className="border-t px-4 py-5" style={{ borderColor: "rgba(186, 230, 253, 0.14)" }}>
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-200/80">
           <span>© {year} CoDE Club · PES Modern College of Engineering, Pune</span>
           <span className="flex items-center gap-1">
             Made with <span className="text-rose-400">♥</span> by students, for students

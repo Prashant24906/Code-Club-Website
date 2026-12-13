@@ -5,11 +5,13 @@ import { useGSAP } from "@gsap/react"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
-import { Code, Users, Zap, ArrowRight } from "lucide-react"
+import Link from "next/link"
+import { Code, Users, Zap, Sparkles, ArrowRight } from "lucide-react"
+import { getSiteSettings } from "@/lib/firebase/firestore-service"
 
 gsap.registerPlugin(ScrollTrigger)
 
-// ─── Mini Panel Preview (mirrors VideoPreview 3D tilt) ───────────────────────
+// ─── 3D Tilt Showcase Card ───────────────────────────────────────────────────
 
 interface PanelPreviewProps {
   children: React.ReactNode
@@ -17,98 +19,98 @@ interface PanelPreviewProps {
 
 function PanelPreview({ children }: PanelPreviewProps) {
   const [isHovering, setIsHovering] = useState(false)
-  const sectionRef = useRef<HTMLElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
-  const handleMouseMove = ({ clientX, clientY, currentTarget }: React.MouseEvent<HTMLElement>) => {
+  const handleMouseMove = ({ clientX, clientY, currentTarget }: React.MouseEvent<HTMLDivElement>) => {
     const rect = currentTarget.getBoundingClientRect()
     const xOffset = clientX - (rect.left + rect.width / 2)
     const yOffset = clientY - (rect.top + rect.height / 2)
 
-    if (isHovering) {
-      gsap.to(sectionRef.current, {
-        x: xOffset * 0.3,
-        y: yOffset * 0.3,
-        rotationY: xOffset / 6,
-        rotationX: -yOffset / 6,
-        transformPerspective: 600,
-        duration: 0.8,
-        ease: "power1.out",
+    if (isHovering && containerRef.current && contentRef.current) {
+      gsap.to(containerRef.current, {
+        x: xOffset * 0.1,
+        y: yOffset * 0.1,
+        rotationY: xOffset / 16,
+        rotationX: -yOffset / 16,
+        transformPerspective: 800,
+        duration: 0.6,
+        ease: "power2.out",
       })
       gsap.to(contentRef.current, {
-        x: -xOffset * 0.15,
-        y: -yOffset * 0.15,
-        duration: 0.8,
-        ease: "power1.out",
+        x: -xOffset * 0.05,
+        y: -yOffset * 0.05,
+        duration: 0.6,
+        ease: "power2.out",
       })
     }
   }
 
   useEffect(() => {
-    if (!isHovering) {
-      gsap.to(sectionRef.current, { x: 0, y: 0, rotationY: 0, rotationX: 0, duration: 0.8, ease: "power1.out" })
-      gsap.to(contentRef.current, { x: 0, y: 0, duration: 0.8, ease: "power1.out" })
+    if (!isHovering && containerRef.current && contentRef.current) {
+      gsap.to(containerRef.current, { x: 0, y: 0, rotationY: 0, rotationX: 0, duration: 0.7, ease: "power2.out" })
+      gsap.to(contentRef.current, { x: 0, y: 0, duration: 0.7, ease: "power2.out" })
     }
   }, [isHovering])
 
   return (
-    <section
-      ref={sectionRef}
+    <div
+      ref={containerRef}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => setIsHovering(true)}
       onMouseLeave={() => setIsHovering(false)}
-      className="absolute z-50 size-full overflow-hidden rounded-xl"
-      style={{ perspective: "600px" }}
+      className="relative w-full"
+      style={{ perspective: "800px" }}
     >
-      <div ref={contentRef} className="origin-center rounded-xl" style={{ transformStyle: "preserve-3d" }}>
+      <div ref={contentRef} style={{ transformStyle: "preserve-3d" }}>
         {children}
       </div>
-    </section>
+    </div>
   )
 }
 
-// ─── Slide data ───────────────────────────────────────────────────────────────
+// ─── Bright Celestial Pillar Slides ──────────────────────────────────────────
 
 const slides = [
   {
-    bg: "from-indigo-950 via-blue-950 to-slate-950",
+    index: "01",
     accent: "#38bdf8",
-    glow: "rgba(56,189,248,0.15)",
+    secondary: "#7dd3fc",
+    glow: "rgba(56, 189, 248, 0.32)",
     icon: Code,
     title: "Code",
     sub: "Build the Future",
-    desc: `A Club For The Students, 
-    By the students, To the students`,
+    desc: "Ship full-stack web apps, explore modern architectures, and sharpen your craft with peer code reviews.",
   },
   {
-    bg: "from-emerald-950 via-teal-950 to-slate-950",
+    index: "02",
     accent: "#34d399",
-    glow: "rgba(52,211,153,0.15)",
+    secondary: "#6ee7b7",
+    glow: "rgba(52, 211, 153, 0.32)",
     icon: Users,
     title: "Collaborate",
     sub: "Build Together",
-    desc:  `A Club For The Students, 
-    By the students, To the students`,
+    desc: "Team up across AI/ML, Web, App Dev, and Cybersecurity squads to turn ambitious ideas into shipped products.",
   },
   {
-    bg: "from-violet-950 via-purple-950 to-slate-950",
-    accent: "#a78bfa",
-    glow: "rgba(167,139,250,0.15)",
+    index: "03",
+    accent: "#60a5fa",
+    secondary: "#93c5fd",
+    glow: "rgba(96, 165, 250, 0.32)",
     icon: Zap,
     title: "Innovate",
     sub: "Push the Limits",
-    desc:  `A Club For The Students, 
-    By the students, To the students`,
+    desc: "Compete in campus hackathons, build open-source tools, and experiment with cutting-edge developer tech.",
   },
   {
-    bg: "from-rose-950 via-pink-950 to-slate-950",
-    accent: "#fb7185",
-    glow: "rgba(251,113,133,0.15)",
-    icon: ArrowRight,
+    index: "04",
+    accent: "#a78bfa",
+    secondary: "#c4b5fd",
+    glow: "rgba(167, 139, 250, 0.32)",
+    icon: Sparkles,
     title: "Grow",
     sub: "Level Up Daily",
-    desc:  `A Club For The Students,
-    By the students, To the students`,
+    desc: "Master data structures, algorithms, and system design through hands-on workshops and senior mentorship.",
   },
 ]
 
@@ -116,18 +118,18 @@ const slides = [
 
 export function Hero() {
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [hasClicked, setHasClicked] = useState(false)
   const [loading, setLoading] = useState(true)
   const [registeredUsersCount, setRegisteredUsersCount] = useState(0)
 
-  const nextPanelRef = useRef<HTMLDivElement>(null)
+  const heroFrameRef = useRef<HTMLDivElement>(null)
+  const cardBodyRef = useRef<HTMLDivElement>(null)
 
   const handleJoinNow = () => {
     const el = document.getElementById("home-events")
     el?.scrollIntoView({ behavior: "smooth" })
   }
 
-  // Simulate load gate (mirrors the video-loading wait)
+  // Brief intro transition gate
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 1500)
     return () => clearTimeout(t)
@@ -135,8 +137,7 @@ export function Hero() {
 
   // Fetch the manually-set display count from settings
   useEffect(() => {
-    fetch("/api/admin/settings")
-      .then((r) => r.json())
+    getSiteSettings()
       .then((data) => {
         if (typeof data.registeredUsersDisplayCount === "number" && data.registeredUsersDisplayCount > 0) {
           setRegisteredUsersCount(data.registeredUsersDisplayCount)
@@ -147,357 +148,230 @@ export function Hero() {
 
   useEffect(() => {
     document.body.style.overflow = loading ? "hidden" : ""
+    return () => {
+      document.body.style.overflow = ""
+    }
   }, [loading])
 
-  const handleMiniPanelClick = () => {
-    setHasClicked(true)
+  const handleCycleSlide = () => {
     setCurrentIndex((prev) => (prev + 1) % slides.length)
   }
 
-  const nextIndex = (currentIndex + 1) % slides.length
   const current = slides[currentIndex]
-  const next = slides[nextIndex]
-
-  // ── Mini panel expands to full (mirrors "next-video" scale animation) ────
-  useGSAP(
-    () => {
-      if (hasClicked) {
-        gsap.set("#next-panel", { visibility: "visible" })
-        gsap.to("#next-panel", {
-          transformOrigin: "center center",
-          scale: 1,
-          width: "100%",
-          height: "100%",
-          duration: 1,
-          ease: "power1.inOut",
-        })
-        gsap.from("#current-panel", {
-          transformOrigin: "center center",
-          scale: 0,
-          duration: 1.5,
-          ease: "power1.inOut",
-        })
-      }
-    },
-    { dependencies: [currentIndex], revertOnUpdate: true }
-  )
-
-  // ── ScrollTrigger clip-path polygon morph ─────────────────────────────────
-  useGSAP(() => {
-    gsap.set("#hero-frame", {
-      clipPath: "polygon(14% 0, 72% 0, 88% 90%, 0 95%)",
-      borderRadius: "0% 0% 40% 10%",
-    })
-    gsap.from("#hero-frame", {
-      clipPath: "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)",
-      borderRadius: "0% 0% 0% 0%",
-      ease: "power1.inOut",
-      scrollTrigger: {
-        trigger: "#hero-frame",
-        start: "center center",
-        end: "bottom center",
-        scrub: true,
-      },
-    })
-  })
-
-  const NextIcon = next.icon
+  const next = slides[(currentIndex + 1) % slides.length]
   const CurrentIcon = current.icon
 
-  return (
-    <div className="relative h-dvh w-screen overflow-x-hidden">
+  // Smooth card content transition on slide switch
+  useGSAP(
+    () => {
+      if (cardBodyRef.current) {
+        gsap.fromTo(
+          cardBodyRef.current,
+          { opacity: 0.35, y: 8 },
+          { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }
+        )
+      }
+    },
+    { dependencies: [currentIndex] }
+  )
 
-      {/* ── Loading overlay ────────────────────────────────────────────── */}
+  // Subtle parallax depth on scroll without obscuring the video background
+  useGSAP(() => {
+    if (!heroFrameRef.current) return
+    gsap.fromTo(
+      heroFrameRef.current,
+      { y: 0, opacity: 1 },
+      {
+        y: -24,
+        opacity: 0.94,
+        ease: "none",
+        scrollTrigger: {
+          trigger: heroFrameRef.current,
+          start: "top top",
+          end: "bottom top",
+          scrub: true,
+        },
+      }
+    )
+  })
+
+  return (
+    <section className="relative min-h-dvh w-full overflow-hidden flex items-center">
+      {/* ── Bright Loading Overlay ─────────────────────────────────────── */}
       {loading && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#02040a]">
           <div className="flex flex-col items-center gap-5">
-            <div className="flex items-center gap-3">
-              {[0, 0.2, 0.4].map((delay, i) => (
-                <span
-                  key={i}
-                  className="block size-4 rounded-full bg-sky-400"
-                  style={{ animation: `heroPulseDot 1.2s ease-in-out ${delay}s infinite` }}
-                />
-              ))}
+            <div
+              className="relative flex size-16 items-center justify-center rounded-2xl border border-sky-300/35 bg-sky-400/10 backdrop-blur-md"
+              style={{ boxShadow: "0 0 36px rgba(56, 189, 248, 0.35)" }}
+            >
+              <Image src="/codeclub1.png" alt="CoDE Club" width={42} height={42} className="object-contain" />
             </div>
-            <Image src="/codeclub1.png" alt="CoDE Club" width={56} height={56} className="rounded-xl opacity-80" />
-            <p className="text-[10px] uppercase tracking-[0.3em] font-black text-sky-400 animate-pulse">
+            <div className="w-44 h-[2px] overflow-hidden rounded-full bg-white/15">
+              <div
+                className="h-full w-1/2 rounded-full bg-gradient-to-r from-sky-400 via-cyan-200 to-emerald-300"
+                style={{ animation: "heroSweepLine 1.1s ease-in-out infinite" }}
+              />
+            </div>
+            <p className="text-xs tracking-[0.26em] uppercase font-bold text-sky-200">
               Initializing CoDE Club
             </p>
           </div>
         </div>
       )}
 
-      {/* ── Main hero frame (clip-path morphs on scroll) ──────────────── */}
+      {/* ── Hero Content (sits cleanly over the untouched video background) ── */}
       <div
+        ref={heroFrameRef}
         id="hero-frame"
-        className="relative z-10 h-dvh w-screen overflow-hidden rounded-lg bg-slate-950"
+        className="relative z-20 w-full max-w-7xl mx-auto px-6 sm:px-10 pt-28 pb-16 sm:pt-32 sm:pb-20"
       >
-        {/* Current background panel */}
-        <div id="current-panel" className={`absolute inset-0 bg-gradient-to-br ${current.bg}`}>
-          <div
-            className="absolute inset-0 opacity-60"
-            style={{
-              background: `radial-gradient(ellipse 70% 60% at 30% 40%, ${current.glow}, transparent),
-                           radial-gradient(ellipse 50% 70% at 80% 70%, ${current.glow}, transparent)`,
-            }}
-          />
-          <div
-            className="absolute inset-0 opacity-[0.04]"
-            style={{
-              backgroundImage: `linear-gradient(${current.accent}40 1px, transparent 1px),
-                                linear-gradient(90deg, ${current.accent}40 1px, transparent 1px)`,
-              backgroundSize: "60px 60px",
-            }}
-          />
-          <div
-            className="absolute -top-32 -left-32 size-[500px] rounded-full blur-[120px] opacity-20"
-            style={{ background: current.accent }}
-          />
-          <div
-            className="absolute -bottom-32 -right-32 size-[400px] rounded-full blur-[100px] opacity-15"
-            style={{ background: current.accent }}
-          />
-        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* ── Left Column: Bright Editorial Headline & Primary CTA ─────── */}
+          <div className="lg:col-span-7 flex flex-col items-start">
+            <p className="text-xs sm:text-sm font-semibold tracking-wide text-sky-200 mb-4">
+              PES Modern College of Engineering <span className="mx-2 text-sky-300/50" aria-hidden="true">·</span> Student Tech Community
+            </p>
 
-        {/* Next panel — invisible until click, expands to fill ─────────── */}
-        <div
-          id="next-panel"
-          ref={nextPanelRef}
-          className={`invisible absolute-center absolute z-20 size-40 sm:size-64 bg-gradient-to-br ${next.bg} rounded-xl overflow-hidden`}
-        >
-          <div
-            className="absolute inset-0 opacity-60"
-            style={{ background: `radial-gradient(ellipse 70% 60% at 30% 40%, ${next.glow}, transparent)` }}
-          />
-          <div
-            className="absolute inset-0 opacity-[0.04]"
-            style={{
-              backgroundImage: `linear-gradient(${next.accent}40 1px, transparent 1px),
-                                linear-gradient(90deg, ${next.accent}40 1px, transparent 1px)`,
-              backgroundSize: "60px 60px",
-            }}
-          />
-          <div
-            className="absolute -top-16 -left-16 size-[200px] rounded-full blur-[60px] opacity-25"
-            style={{ background: next.accent }}
-          />
-        </div>
-
-        {/* ── Pulse rings around mini panel ─────────────────────────────── */}
-        <div className="absolute-center absolute z-40 size-40 sm:size-64 pointer-events-none">
-          <div
-            className="absolute inset-0 rounded-xl border opacity-30"
-            style={{
-              borderColor: current.accent,
-              animation: "heroPulseRing 2s ease-in-out infinite",
-            }}
-          />
-          <div
-            className="absolute -inset-2 rounded-xl border opacity-10"
-            style={{
-              borderColor: current.accent,
-              animation: "heroPulseRing 2s ease-in-out 0.5s infinite",
-            }}
-          />
-          <p
-            className="hidden sm:block absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[10px] uppercase tracking-widest opacity-50"
-            style={{
-              color: current.accent,
-              animation: "heroFadeUpHint 3s ease-in-out infinite",
-            }}
-          >
-            Click to switch
-          </p>
-        </div>
-
-        {/* ── Clickable mini panel with 3D tilt (PanelPreview) ─────────── */}
-        <div className="mask-clip-path absolute-center absolute z-50 size-40 sm:size-64 cursor-pointer overflow-hidden rounded-xl">
-          <PanelPreview>
-            <div
-              onClick={handleMiniPanelClick}
-              className={`origin-center transition-all duration-500 ease-out hover:scale-105 hover:brightness-110 size-40 sm:size-64 bg-gradient-to-br ${next.bg} rounded-xl flex flex-col items-center justify-center gap-2 border relative overflow-hidden`}
-              style={{ borderColor: `${next.accent}40` }}
+            <h1
+              className="font-extrabold tracking-tight text-white leading-[1.06] text-balance max-w-2xl drop-shadow-[0_2px_24px_rgba(2,6,23,0.75)]"
+              style={{ fontSize: "clamp(2.65rem, 5.2vw, 4.65rem)" }}
             >
-              {/* Glow ring behind image */}
-              <div
-                className="absolute inset-0 opacity-40"
+              Build the Future with{" "}
+              <span
+                className="transition-colors duration-500"
                 style={{
-                  background: `radial-gradient(circle at 50% 45%, ${next.accent}30, transparent 70%)`,
-                }}
-              />
-              {/* CoDE Club logo image */}
-              <div
-                className="relative size-20 sm:size-28 rounded-xl overflow-hidden border"
-                style={{
-                  borderColor: `${next.accent}30`,
-                  boxShadow: `0 0 32px ${next.accent}40`,
+                  backgroundImage: `linear-gradient(135deg, #ffffff 0%, ${current.secondary} 45%, ${current.accent} 100%)`,
+                  WebkitBackgroundClip: "text",
+                  WebkitTextFillColor: "transparent",
+                  filter: `drop-shadow(0 0 28px ${current.glow})`,
                 }}
               >
-                <Image
-                  src="/codeclub1.png"
-                  alt="CoDE Club"
-                  fill
-                  sizes="(max-width: 640px) 80px, 112px"
-                  className="object-contain p-2"
-                  style={{ filter: `drop-shadow(0 0 10px ${next.accent}80)` }}
-                />
-              </div>
-              <p className="relative text-xs font-bold tracking-widest uppercase z-10" style={{ color: next.accent }}>
-                {next.title}
-              </p>
+                CoDE Club
+              </span>
+            </h1>
+
+            <p className="mt-5 text-base sm:text-lg text-slate-100/95 max-w-xl leading-relaxed drop-shadow-[0_1px_12px_rgba(2,6,23,0.8)]">
+              A club for the students, by the students, to the students.{" "}
+              <span className="font-semibold" style={{ color: current.secondary }}>
+                {current.sub}
+              </span>{" "}
+              through hands-on workshops, hackathons, and collaborative engineering.
+            </p>
+
+            {/* Bright high-contrast CTAs */}
+            <div className="mt-8 flex flex-wrap items-center gap-4">
+              <button
+                onClick={handleJoinNow}
+                className="inline-flex items-center gap-2.5 rounded-full px-7 py-3.5 text-sm font-bold text-slate-950 transition-all duration-200 hover:scale-[1.03] active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+                style={{
+                  background: `linear-gradient(135deg, #ffffff 0%, ${current.secondary} 55%, ${current.accent} 100%)`,
+                  boxShadow: `0 8px 32px ${current.glow}`,
+                }}
+              >
+                Explore Events
+                <ArrowRight size={16} />
+              </button>
+
+              <Link
+                href="/communities"
+                className="inline-flex items-center gap-2 rounded-full border border-sky-200/35 bg-white/12 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur-md transition-all duration-200 hover:bg-white/20 hover:border-sky-200/60 whitespace-nowrap shrink-0"
+              >
+                Join Communities
+              </Link>
             </div>
-          </PanelPreview>
-        </div>
 
-        {/* ── Bottom-right heading ──────────────────────────────────────── */}
-        <h1
-          className="absolute bottom-5 right-5 z-40 text-right leading-none font-black uppercase text-2xl sm:text-4xl lg:text-[clamp(2rem,6vw,5rem)] text-white/90"
-          style={{ textShadow: `0 0 40px ${current.accent}60` }}
-        >
-          Build the <span style={{ color: current.accent }}>Future</span>
-          <br />
-          with <span style={{ color: current.accent }}>CoDE</span>
-        </h1>
+            {registeredUsersCount > 0 && (
+              <p className="mt-5 text-xs font-medium text-sky-100/90 tabular-nums">
+                <span className="font-bold text-white">{registeredUsersCount}+</span>{" "}
+                students already registered across campus
+              </p>
+            )}
+          </div>
 
-        {/* ── Top-left branding card ────────────────────────────────────── */}
-        <div className="absolute left-0 top-0 z-40 size-full">
-          <div className="mt-28 sm:mt-24 px-4 sm:px-10 w-full">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 mb-8 sm:mb-10 w-full sm:w-fit p-0 sm:p-5 md:max-w-4xl font-sans transition-all duration-300 group">
-              <div className="flex items-center gap-4 w-full sm:w-auto">
-                {/* Logo box */}
-                <div
-                  className="relative w-16 h-16 sm:w-28 sm:h-28 shrink-0 flex items-center justify-center rounded-xl border overflow-hidden transition-transform duration-500 group-hover:scale-105"
+          {/* ── Right Column: Luminous 3D-Tilt CoDE Showcase Card ─────────── */}
+          <div className="lg:col-span-5 flex flex-col items-center lg:items-end">
+            <div className="w-full max-w-md">
+              <PanelPreview>
+                <button
+                  type="button"
+                  onClick={handleCycleSlide}
+                  className="group relative w-full text-left rounded-2xl border border-sky-200/25 bg-slate-900/45 p-6 sm:p-8 backdrop-blur-xl transition-all duration-300 hover:border-sky-200/50 cursor-pointer overflow-hidden"
                   style={{
-                    background: "rgba(255,255,255,0.07)",
-                    backdropFilter: "blur(12px)",
-                    borderColor: "rgba(255,255,255,0.15)",
-                    boxShadow: `0 0 32px ${current.accent}20`,
+                    boxShadow: `0 20px 60px rgba(2, 6, 23, 0.55), 0 0 45px ${current.glow}, inset 0 1px 0 rgba(255, 255, 255, 0.22)`,
                   }}
                 >
+                  {/* Top-edge bright sheen echoing the video's luminous beam */}
                   <div
-                    className="absolute inset-0"
-                    style={{ background: `linear-gradient(135deg, ${current.accent}15, transparent)` }}
+                    className="pointer-events-none absolute inset-x-0 top-0 h-px"
+                    style={{ background: `linear-gradient(90deg, transparent, ${current.secondary}, transparent)` }}
                   />
-                  <Image
-                    src="/codeclub1.png"
-                    alt="CoDE Club Logo"
-                    fill
-                    sizes="(max-width: 640px) 64px, 112px"
-                    className="object-contain p-2 sm:p-3"
-                    style={{ filter: `drop-shadow(0 0 8px ${current.accent}60)` }}
-                  />
-                </div>
-
-                {/* Text block */}
-                <div className="flex flex-col justify-center py-1">
-                  <p
-                    className="text-[9px] sm:text-xs font-bold tracking-[0.2em] leading-none mb-1 sm:mb-2 uppercase"
-                    style={{ color: `${current.accent}cc` }}
-                  >
-                    PES Modern College of Engineering
-                  </p>
-                  <h2 className="text-base sm:text-4xl md:text-5xl font-black text-white leading-tight sm:leading-none mb-1 sm:mb-2 uppercase sm:whitespace-nowrap drop-shadow-md">
-                    CoDE Club
-                  </h2>
                   <div
-                    className="w-full h-px my-2 sm:my-3"
-                    style={{
-                      background: `linear-gradient(to right, ${current.accent}60, ${current.accent}20, transparent)`,
-                    }}
+                    className="pointer-events-none absolute -top-24 -right-24 size-56 rounded-full blur-3xl opacity-55 transition-colors duration-500"
+                    style={{ background: current.glow }}
                   />
-                  <p className="hidden sm:block text-[10px] sm:text-sm md:text-base font-medium text-white/60 leading-tight max-w-2xl">
-                    {current.sub} —{" "}
-                    <span className="font-serif font-medium text-white/50 italic text-[10px] sm:text-sm tracking-wide leading-relaxed">{current.desc.slice(0, 6)}<br />{current.desc.slice(6,24)}<br />{current.desc.slice(24,46)}<br/>{current.desc.slice(46,68)}</span>
-                  </p>
 
-                  {/* Unified CTA below description */}
-                  <div className="mt-3 sm:mt-6 w-full sm:w-fit">
-                    <button
-                      onClick={handleJoinNow}
-                      className="w-full sm:w-fit flex items-center justify-center gap-2 rounded-full py-3 sm:py-2.5 px-6 sm:px-8 text-sm font-bold text-white shadow-lg transition-all duration-300 hover:scale-105 active:scale-95 hover:brightness-110"
-                      style={{
-                        background: `linear-gradient(135deg, ${current.accent}, ${current.accent}cc)`,
-                        boxShadow: `0 8px 24px ${current.accent}40`,
-                      }}
-                    >
-                      Explore <ArrowRight size={15} />
-                    </button>
-                    {/* Registered users counter */}
-                    {registeredUsersCount > 0 && (
-                      <p
-                        className="mt-2.5 text-[11px] font-medium text-center sm:text-left"
-                        style={{ color: `${current.accent}aa` }}
-                      >
-                        <span className="font-black" style={{ color: current.accent }}>
-                          {registeredUsersCount}+
-                        </span>{" "}
-                        students already registered
-                      </p>
-                    )}
+                  {/* Top metadata line */}
+                  <div className="relative flex items-center justify-between pb-5 border-b border-white/15">
+                    <span className="font-mono text-xs font-semibold text-sky-200 tabular-nums">
+                      {current.index} / 04
+                    </span>
+                    <span className="text-xs font-semibold text-slate-200 group-hover:text-white transition-colors">
+                      Next: {next.title} →
+                    </span>
                   </div>
-                </div>
-              </div>
+
+                  {/* Emblem + active pillar */}
+                  <div ref={cardBodyRef} className="relative pt-7 pb-2 flex flex-col gap-5">
+                    <div className="flex items-center gap-4">
+                      <div
+                        className="relative size-16 sm:size-20 shrink-0 rounded-xl border border-sky-200/35 bg-white/10 flex items-center justify-center overflow-hidden"
+                        style={{ boxShadow: `0 0 32px ${current.glow}` }}
+                      >
+                        <Image
+                          src="/codeclub1.png"
+                          alt="CoDE Club Emblem"
+                          fill
+                          sizes="80px"
+                          className="object-contain p-2.5"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <CurrentIcon size={15} style={{ color: current.secondary }} />
+                          <span className="text-xs font-semibold text-sky-100/90">
+                            {current.sub}
+                          </span>
+                        </div>
+                        <h2
+                          className="mt-1 text-2xl sm:text-3xl font-extrabold tracking-tight"
+                          style={{ color: current.secondary }}
+                        >
+                          {current.index}. {current.title}
+                        </h2>
+                      </div>
+                    </div>
+
+                    <p className="text-sm text-slate-100/90 leading-relaxed min-h-[3rem]">
+                      {current.desc}
+                    </p>
+                  </div>
+                </button>
+              </PanelPreview>
             </div>
           </div>
         </div>
-
-        {/* ── Slide indicator dots ──────────────────────────────────────── */}
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2">
-          {slides.map((s, i) => (
-            <button
-              key={i}
-              onClick={() => { setHasClicked(true); setCurrentIndex(i) }}
-              className="rounded-full transition-all duration-300"
-              style={{
-                width: i === currentIndex ? "28px" : "8px",
-                height: "8px",
-                background: i === currentIndex ? current.accent : "rgba(255,255,255,0.25)",
-                boxShadow: i === currentIndex ? `0 0 10px ${current.accent}80` : "none",
-              }}
-              aria-label={`Go to slide ${i + 1}`}
-            />
-          ))}
-        </div>
       </div>
-
-      {/* Shadow heading below the morphed frame (same trick as mpulse) */}
-      <h1 className="hidden md:block absolute bottom-5 right-5 text-black font-black uppercase leading-none text-2xl sm:text-4xl lg:text-[clamp(2rem,6vw,5rem)]">
-        Build the Future
-        <br />
-        with CoDE
-      </h1>
 
       {/* ── Keyframes ────────────────────────────────────────────────────── */}
       <style>{`
-        .absolute-center {
-          position: absolute;
-          top: 60%;
-          left: 50%;
-          transform: translate(-50%, -50%);
-        }
-        @media (min-width: 640px) {
-          .absolute-center {
-            top: 50%;
-          }
-        }
-        .mask-clip-path {
-          clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
-        }
-        @keyframes heroPulseDot {
-          0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
-          40% { transform: scale(1); opacity: 1; }
-        }
-        @keyframes heroPulseRing {
-          0%, 100% { transform: scale(1); opacity: 0.3; }
-          50% { transform: scale(1.08); opacity: 0.6; }
-        }
-        @keyframes heroFadeUpHint {
-          0%, 100% { opacity: 0; transform: translateY(4px) translateX(-50%); }
-          50% { opacity: 0.6; transform: translateY(0) translateX(-50%); }
+        @keyframes heroSweepLine {
+          0% { transform: translateX(-120%); }
+          100% { transform: translateX(240%); }
         }
       `}</style>
-    </div>
+    </section>
   )
 }
 

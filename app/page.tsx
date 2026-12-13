@@ -1,4 +1,4 @@
-﻿import { Navbar } from "@/components/layout/navbar";
+import { Navbar } from "@/components/layout/navbar";
 import { Hero } from "@/components/home/hero";
 import { About } from "@/components/home/about";
 import { HomePreview } from "@/components/home/home-preview";

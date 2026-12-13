@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { useEffect, useState } from "react"
 import AdminNavbar from "@/components/admin/admin-navbar"
@@ -10,6 +10,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { toast } from "sonner"
 import Link from "next/link"
 import { Search, Trash2, UserCircle2, Calendar, BookOpen, GraduationCap } from "lucide-react"
+import { listAllUsers, deleteUserProfile } from "@/lib/firebase/firestore-service"
 
 type SiteUser = {
   _id: string
@@ -38,9 +39,7 @@ export default function AdminUsersPage() {
   async function fetchUsers() {
     setLoading(true)
     try {
-      const res = await fetch("/api/admin/users")
-      if (!res.ok) throw new Error()
-      const data = await res.json()
+      const data = await listAllUsers()
       setUsers(data)
     } catch {
       toast.error("Failed to load users")
@@ -51,16 +50,11 @@ export default function AdminUsersPage() {
 
   async function handleDelete(u: SiteUser) {
     try {
-      const res = await fetch("/api/admin/users", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ _id: u._id }),
-      })
-      if (!res.ok) throw new Error()
+      await deleteUserProfile(u._id)
       setUsers((prev) => prev.filter((x) => x._id !== u._id))
       toast.success("User deleted")
-    } catch {
-      toast.error("Failed to delete user")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete user")
     } finally {
       setDeleteTarget(null)
     }

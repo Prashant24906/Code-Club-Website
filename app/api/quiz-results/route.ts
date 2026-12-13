@@ -1,9 +1,10 @@
-﻿import { connectDB } from "@/lib/db/mongodb";
+import { connectDB } from "@/lib/db/mongodb";
 import QuizResult from "@/models/quiz-result";
 
 // POST /api/quiz-results — save a quiz attempt
 export async function POST(request: Request) {
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return new Response(JSON.stringify({ error: "Database offline" }), { status: 503 });
   const data = await request.json();
   const { quizId, quizTitle, name, score, total, timeTaken } = data;
 
@@ -17,7 +18,8 @@ export async function POST(request: Request) {
 
 // GET /api/quiz-results?quizId=xxx — fetch leaderboard for a quiz
 export async function GET(request: Request) {
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return new Response(JSON.stringify([]), { status: 200 });
   const { searchParams } = new URL(request.url);
   const quizId = searchParams.get("quizId");
 

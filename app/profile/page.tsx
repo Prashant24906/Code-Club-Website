@@ -7,12 +7,12 @@ import Link from "next/link"
 import {
   User, Mail, GraduationCap, Building2, Users2,
   Save, ArrowLeft, CheckCircle2, Loader2, AlertCircle,
-  Pencil
+  Pencil, LogOut,
 } from "lucide-react"
 import { toast } from "sonner"
-import { useUser } from "@/hooks/use-user"
+import { useFirebase } from "@/lib/firebase/provider"
+import { updateUserProfile } from "@/lib/firebase/firestore-service"
 
-// ── Option sets ───────────────────────────────────────────────────────────────
 const YEAR_OPTIONS = [
   { value: "FY", label: "FY — First Year" },
   { value: "SY", label: "SY — Second Year" },
@@ -22,27 +22,25 @@ const YEAR_OPTIONS = [
 ]
 
 const DEPT_OPTIONS = [
-  { value: "IT",    label: "Information Technology" },
-  { value: "CS",    label: "Computer Science" },
-  { value: "AIDS",  label: "AI & Data Science" },
-  { value: "AIML",  label: "AI & Machine Learning" },
-  { value: "EXTC",  label: "Electronics & Telecom" },
-  { value: "ETRX",  label: "Electronics" },
-  { value: "MECH",  label: "Mechanical" },
+  { value: "IT", label: "Information Technology" },
+  { value: "CS", label: "Computer Science" },
+  { value: "AIDS", label: "AI & Data Science" },
+  { value: "AIML", label: "AI & Machine Learning" },
+  { value: "EXTC", label: "Electronics & Telecom" },
+  { value: "ETRX", label: "Electronics" },
+  { value: "MECH", label: "Mechanical" },
   { value: "CIVIL", label: "Civil" },
   { value: "OTHER", label: "Other" },
 ]
 
 const DIV_OPTIONS = ["A", "B", "C", "D"]
 
-// ── Profile completion helper ─────────────────────────────────────────────────
 function completionPercent(fields: { fullName: string; year: string; department: string; division: string }) {
   const total = 4
   const filled = [fields.fullName, fields.year, fields.department, fields.division].filter(Boolean).length
   return Math.round((filled / total) * 100)
 }
 
-// ── Field wrapper ─────────────────────────────────────────────────────────────
 function FieldLabel({ icon: Icon, label }: { icon: React.ElementType; label: string }) {
   return (
     <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest mb-1.5" style={{ color: "rgba(148,163,184,0.7)" }}>
@@ -68,7 +66,7 @@ const INPUT_FOCUS_COLOR = "rgba(56,189,248,0.5)"
 
 export default function ProfilePage() {
   const router = useRouter()
-  const { user, loading: authLoading, refetch } = useUser()
+  const { user, profile, authReady, refreshProfile, logOut } = useFirebase()
 
   const [fullName, setFullName] = useState("")
   const [email, setEmail] = useState("")
@@ -78,65 +76,57 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [mounted, setMounted] = useState(false)
-  const [dataLoading, setDataLoading] = useState(true)
 
-  useEffect(() => { setMounted(true) }, [])
-
-  // Redirect if not logged in
   useEffect(() => {
-    if (!authLoading && !user) {
+    setMounted(true)
+  }, [])
+
+  useEffect(() => {
+    if (authReady && !user) {
       router.push("/login?next=/profile")
     }
-  }, [authLoading, user, router])
+  }, [authReady, user, router])
 
-  // Load profile from API
   useEffect(() => {
-    if (!user) return
-    fetch("/api/user/profile")
-      .then(r => r.json())
-      .then(data => {
-        if (data.user) {
-          setFullName(data.user.fullName || "")
-          setEmail(data.user.email || "")
-          setYear(data.user.year || "")
-          setDepartment(data.user.department || "")
-          setDivision(data.user.division || "")
-        }
-      })
-      .catch(() => {})
-      .finally(() => setDataLoading(false))
-  }, [user])
+    if (profile) {
+      setFullName(profile.fullName || "")
+      setEmail(profile.email || user?.email || "")
+      setYear(profile.year || "")
+      setDepartment(profile.department || "")
+      setDivision(profile.division || "")
+    } else if (user) {
+      setFullName(user.displayName || "")
+      setEmail(user.email || "")
+    }
+  }, [profile, user])
 
   const completion = completionPercent({ fullName, year, department, division })
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!user) return
     setSaving(true)
     setSaved(false)
     try {
-      const res = await fetch("/api/user/profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, year, department, division }),
-      })
-      const data = await res.json()
-      console.log(data)
-      if (!res.ok) {
-        toast.error(data.error || "Failed to save profile")
-        return
-      }
+      await updateUserProfile(user.uid, { fullName, year, department, division })
+      await refreshProfile()
       setSaved(true)
-      await refetch()
       toast.success("Profile updated successfully!")
       setTimeout(() => setSaved(false), 3000)
-    } catch {
-      toast.error("Something went wrong. Please try again.")
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to save profile"
+      toast.error(msg)
     } finally {
       setSaving(false)
     }
   }
 
-  if (authLoading || dataLoading || !user) {
+  const handleSignOut = async () => {
+    await logOut()
+    router.push("/")
+  }
+
+  if (!authReady || !user) {
     return (
       <div className="min-h-dvh flex items-center justify-center" style={{ background: "linear-gradient(135deg, #020817 0%, #0f172a 60%, #1e1b4b 100%)" }}>
         <Loader2 className="animate-spin text-sky-400" size={32} />
@@ -144,7 +134,8 @@ export default function ProfilePage() {
     )
   }
 
-  const avatarInitial = (user.fullName || user.username || "?")[0].toUpperCase()
+  const displayUsername = profile?.username || (user.email ? user.email.split("@")[0] : "member")
+  const avatarInitial = (fullName || displayUsername || "?")[0].toUpperCase()
   const profileIncomplete = completion < 100
 
   return (
@@ -152,22 +143,27 @@ export default function ProfilePage() {
       className="min-h-dvh w-full px-4 py-24 relative overflow-hidden"
       style={{ background: "linear-gradient(135deg, #020817 0%, #0f172a 60%, #1e1b4b 100%)" }}
     >
-      {/* Background orbs */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <div className="absolute -top-40 -left-40 w-[500px] h-[500px] rounded-full opacity-10 blur-3xl" style={{ background: "radial-gradient(circle, #38bdf8, transparent 70%)" }} />
         <div className="absolute -bottom-40 -right-40 w-80 h-80 rounded-full opacity-10 blur-3xl" style={{ background: "radial-gradient(circle, #a78bfa, transparent 70%)" }} />
         <div className="absolute inset-0 opacity-[0.025]" style={{ backgroundImage: "linear-gradient(rgba(56,189,248,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.5) 1px, transparent 1px)", backgroundSize: "60px 60px" }} />
       </div>
 
-      {/* Back */}
       <Link href="/" className="absolute top-6 left-6 flex items-center gap-2 text-sm font-medium group transition-all duration-200 hover:gap-3" style={{ color: "rgba(148,163,184,0.7)" }}>
         <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform duration-200" />
         Back to site
       </Link>
 
-      <div className={`max-w-2xl mx-auto transition-all duration-700 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"}`}>
+      <button
+        type="button"
+        onClick={handleSignOut}
+        className="absolute top-6 right-6 flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg border border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+      >
+        <LogOut size={14} />
+        Sign out
+      </button>
 
-        {/* ── Avatar & header card ────────────────────────────────────── */}
+      <div className={`max-w-2xl mx-auto transition-all duration-700 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"}`}>
         <div
           className="relative mb-6 rounded-2xl overflow-hidden"
           style={{
@@ -177,15 +173,13 @@ export default function ProfilePage() {
             boxShadow: "0 32px 64px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04)",
           }}
         >
-          {/* Top gradient strip */}
           <div className="h-24 w-full relative overflow-hidden" style={{ background: "linear-gradient(135deg, #0ea5e9 0%, #6366f1 50%, #34d399 100%)" }}>
             <div className="absolute inset-0 opacity-40" style={{ backgroundImage: "repeating-linear-gradient(45deg, rgba(255,255,255,0.05) 0, rgba(255,255,255,0.05) 1px, transparent 0, transparent 50%)", backgroundSize: "10px 10px" }} />
           </div>
 
-          {/* Avatar */}
           <div className="px-6 pb-6 relative">
             <div
-              className="absolute -top-10 left-6 w-20 h-20 rounded-2xl flex items-center justify-center text-3xl font-black text-white border-4 shadow-2xl select-none"
+              className="absolute -top-10 left-6 w-20 h-20 rounded-2xl flex items-center justify-center text-3xl font-black text-white border-4 shadow-2xl select-none overflow-hidden"
               style={{
                 background: "linear-gradient(135deg, #0ea5e9, #6366f1)",
                 borderColor: "#0f172a",
@@ -198,33 +192,31 @@ export default function ProfilePage() {
             <div className="pt-12 flex items-end justify-between flex-wrap gap-4">
               <div>
                 <h1 className="text-xl font-black text-white leading-none">
-                  {user.fullName || user.username}
+                  {fullName || displayUsername}
                 </h1>
-                <p className="text-sm mt-1" style={{ color: "rgba(148,163,184,0.7)" }}>@{user.username}</p>
-                {user.department && user.year && (
+                <p className="text-sm mt-1" style={{ color: "rgba(148,163,184,0.7)" }}>@{displayUsername}</p>
+                {department && year && (
                   <div className="flex items-center gap-2 mt-2 flex-wrap">
                     <span className="text-xs px-2.5 py-1 rounded-full font-semibold" style={{ background: "rgba(56,189,248,0.12)", color: "#38bdf8", border: "1px solid rgba(56,189,248,0.2)" }}>
-                      {user.department}
+                      {department}
                     </span>
                     <span className="text-xs px-2.5 py-1 rounded-full font-semibold" style={{ background: "rgba(99,102,241,0.12)", color: "#a78bfa", border: "1px solid rgba(99,102,241,0.2)" }}>
-                      {user.year}
+                      {year}
                     </span>
-                    {user.division && (
+                    {division && (
                       <span className="text-xs px-2.5 py-1 rounded-full font-semibold" style={{ background: "rgba(52,211,153,0.12)", color: "#34d399", border: "1px solid rgba(52,211,153,0.2)" }}>
-                        Division {user.division}
+                        Division {division}
                       </span>
                     )}
                   </div>
                 )}
               </div>
 
-              {/* Profile completion ring */}
               <div className="flex flex-col items-end gap-1">
                 <div className="flex items-center gap-2">
                   {profileIncomplete
                     ? <AlertCircle size={14} style={{ color: "#fb7185" }} />
-                    : <CheckCircle2 size={14} style={{ color: "#34d399" }} />
-                  }
+                    : <CheckCircle2 size={14} style={{ color: "#34d399" }} />}
                   <span className="text-xs font-semibold" style={{ color: profileIncomplete ? "#fb7185" : "#34d399" }}>
                     {completion}% complete
                   </span>
@@ -243,7 +235,6 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        {/* ── CoDE Club logo watermark ─────────────────────────────────── */}
         <div className="flex items-center gap-2 mb-4 px-1">
           <div className="relative size-6 rounded-lg overflow-hidden shrink-0">
             <Image src="/codeclub1.png" alt="CoDE Club" fill sizes="24px" className="object-contain" />
@@ -251,7 +242,6 @@ export default function ProfilePage() {
           <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "rgba(56,189,248,0.6)" }}>CoDE Club — Member Profile</span>
         </div>
 
-        {/* ── Edit form card ───────────────────────────────────────────── */}
         <form
           onSubmit={handleSave}
           className="rounded-2xl overflow-hidden"
@@ -268,23 +258,20 @@ export default function ProfilePage() {
           </div>
 
           <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-5">
-
-            {/* Full Name */}
             <div className="sm:col-span-2">
               <FieldLabel icon={User} label="Full Name" />
               <input
                 id="profile-fullname"
                 type="text"
                 value={fullName}
-                onChange={e => setFullName(e.target.value)}
+                onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g. Prashant Sharma"
                 style={inputStyle}
-                onFocus={e => (e.target.style.borderColor = INPUT_FOCUS_COLOR)}
-                onBlur={e => (e.target.style.borderColor = "rgba(255,255,255,0.08)")}
+                onFocus={(e) => (e.target.style.borderColor = INPUT_FOCUS_COLOR)}
+                onBlur={(e) => (e.target.style.borderColor = "rgba(255,255,255,0.08)")}
               />
             </div>
 
-            {/* Email (read-only) */}
             <div className="sm:col-span-2">
               <FieldLabel icon={Mail} label="Email Address" />
               <input
@@ -293,32 +280,30 @@ export default function ProfilePage() {
                 readOnly
                 style={{ ...inputStyle, color: "rgba(148,163,184,0.6)", cursor: "not-allowed" }}
               />
-              <p className="mt-1.5 text-xs" style={{ color: "rgba(100,116,139,0.7)" }}>Email cannot be changed after registration.</p>
+              <p className="mt-1.5 text-xs" style={{ color: "rgba(100,116,139,0.7)" }}>Verified Google email cannot be changed.</p>
             </div>
 
-            {/* Year */}
             <div>
               <FieldLabel icon={GraduationCap} label="Year" />
               <select
                 id="profile-year"
                 value={year}
-                onChange={e => setYear(e.target.value)}
+                onChange={(e) => setYear(e.target.value)}
                 style={{ ...inputStyle, cursor: "pointer" }}
-                onFocus={e => (e.target.style.borderColor = INPUT_FOCUS_COLOR)}
-                onBlur={e => (e.target.style.borderColor = "rgba(255,255,255,0.08)")}
+                onFocus={(e) => (e.target.style.borderColor = INPUT_FOCUS_COLOR)}
+                onBlur={(e) => (e.target.style.borderColor = "rgba(255,255,255,0.08)")}
               >
                 <option value="" disabled style={{ background: "#0f172a" }}>Select year…</option>
-                {YEAR_OPTIONS.map(o => (
+                {YEAR_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value} style={{ background: "#0f172a" }}>{o.label}</option>
                 ))}
               </select>
             </div>
 
-            {/* Division */}
             <div>
               <FieldLabel icon={Users2} label="Division" />
               <div className="flex gap-2">
-                {DIV_OPTIONS.map(d => (
+                {DIV_OPTIONS.map((d) => (
                   <button
                     key={d}
                     type="button"
@@ -338,11 +323,10 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            {/* Department */}
             <div className="sm:col-span-2">
               <FieldLabel icon={Building2} label="Department" />
               <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                {DEPT_OPTIONS.map(d => (
+                {DEPT_OPTIONS.map((d) => (
                   <button
                     key={d.value}
                     type="button"
@@ -368,7 +352,6 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          {/* Save bar */}
           <div
             className="px-6 py-4 flex items-center justify-between flex-wrap gap-3 border-t"
             style={{ borderColor: "rgba(255,255,255,0.05)", background: "rgba(255,255,255,0.02)" }}
@@ -389,19 +372,13 @@ export default function ProfilePage() {
               id="profile-save"
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold text-white transition-all duration-200 hover:scale-[1.03] active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold text-white transition-all duration-200 hover:scale-[1.03] active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               style={{
                 background: saved ? "linear-gradient(135deg,#10b981,#059669)" : "linear-gradient(135deg,#0ea5e9,#6366f1)",
                 boxShadow: saved ? "0 6px 20px rgba(16,185,129,0.35)" : "0 6px 20px rgba(14,165,233,0.35)",
               }}
             >
-              {saving ? (
-                <Loader2 size={15} className="animate-spin" />
-              ) : saved ? (
-                <CheckCircle2 size={15} />
-              ) : (
-                <Save size={15} />
-              )}
+              {saving ? <Loader2 size={15} className="animate-spin" /> : saved ? <CheckCircle2 size={15} /> : <Save size={15} />}
               {saving ? "Saving…" : saved ? "Saved!" : "Save Profile"}
             </button>
           </div>
@@ -410,11 +387,6 @@ export default function ProfilePage() {
 
       <style>{`
         select option { background: #0f172a; color: #fff; }
-        input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus {
-          -webkit-box-shadow: 0 0 0 1000px rgba(15,23,42,0.95) inset;
-          -webkit-text-fill-color: #fff;
-          transition: background-color 5000s ease-in-out 0s;
-        }
       `}</style>
     </div>
   )

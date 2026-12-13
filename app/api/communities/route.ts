@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db/mongodb";
 import Community from "@/models/community";
 import { checkAuth } from "@/lib/auth/auth-check";
@@ -17,21 +17,30 @@ const SEED_COMMUNITIES = [
 ];
 
 export async function GET() {
-  await connectDB();
-  let communities = await Community.find().sort({ createdAt: 1 });
-  // Seed if empty
-  if (communities.length === 0) {
-    await Community.insertMany(SEED_COMMUNITIES);
-    communities = await Community.find().sort({ createdAt: 1 });
+  const seedWithIds = SEED_COMMUNITIES.map((c) => ({ ...c, _id: c.id }));
+  const conn = await connectDB();
+  if (!conn) {
+    return NextResponse.json(seedWithIds);
   }
-  return NextResponse.json(communities);
+  try {
+    let communities = await Community.find().sort({ createdAt: 1 });
+    // Seed if empty
+    if (communities.length === 0) {
+      await Community.insertMany(SEED_COMMUNITIES);
+      communities = await Community.find().sort({ createdAt: 1 });
+    }
+    return NextResponse.json(communities);
+  } catch {
+    return NextResponse.json(seedWithIds);
+  }
 }
 
 export async function POST(req: NextRequest) {
   const authErr = await checkAuth();
   if (authErr) return authErr;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return NextResponse.json({ error: "Database offline" }, { status: 503 });
   const data = await req.json();
   const community = await Community.create(data);
   return NextResponse.json(community, { status: 201 });
@@ -41,7 +50,8 @@ export async function PUT(req: NextRequest) {
   const authErr = await checkAuth();
   if (authErr) return authErr;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return NextResponse.json({ error: "Database offline" }, { status: 503 });
   const { _id, ...data } = await req.json();
   const updated = await Community.findByIdAndUpdate(_id, data, { new: true });
   return NextResponse.json(updated);
@@ -51,7 +61,8 @@ export async function DELETE(req: NextRequest) {
   const authErr = await checkAuth();
   if (authErr) return authErr;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return NextResponse.json({ error: "Database offline" }, { status: 503 });
   const { _id } = await req.json();
   await Community.findByIdAndDelete(_id);
   return NextResponse.json({ message: "Deleted" });

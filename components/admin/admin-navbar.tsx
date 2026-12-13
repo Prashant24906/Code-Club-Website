@@ -5,12 +5,11 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { gsap } from "gsap"
 import { Button } from "@/components/ui/button"
-import { Code2, Menu, X, Moon, Sun } from "lucide-react"
+import { Code2, Menu, X } from "lucide-react"
 
 export function AdminNavbar() {
   const [isOpen, setIsOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
-  const [isDark, setIsDark] = useState(true)
   const pathname = usePathname()
   const navRef = useRef<HTMLElement>(null)
 
@@ -21,29 +20,18 @@ export function AdminNavbar() {
   }, [])
 
   useEffect(() => {
-    const theme = localStorage.getItem("theme") || "dark"
-    setIsDark(theme === "dark")
-    document.documentElement.classList.toggle("dark", theme === "dark")
-  }, [])
-
-  useEffect(() => {
     if (navRef.current) {
       gsap.fromTo(navRef.current, { y: -100, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: "power3.out" })
     }
   }, [])
-
-  const toggleTheme = () => {
-    const newTheme = isDark ? "light" : "dark"
-    setIsDark(!isDark)
-    localStorage.setItem("theme", newTheme)
-    document.documentElement.classList.toggle("dark", newTheme === "dark")
-  }
 
   const navItems = [
     { name: "Dashboard", href: "/admin" },
     { name: "Members", href: "/admin/members" },
     { name: "Events", href: "/admin/events" },
     { name: "Quizzes", href: "/admin/quizzes" },
+    { name: "Communities", href: "/admin/communities" },
+    { name: "Users", href: "/admin/users" },
   ]
 
   const isActive = (href: string) => {
@@ -56,8 +44,8 @@ export function AdminNavbar() {
       ref={navRef}
       className={`fixed top-4 z-50 transition-all duration-500 ${
         scrolled
-          ? "left-10 right-10 md:left-44 md:right-44 bg-white dark:bg-gray-900 rounded-xl px-6 py-3 border border-slate-300/70 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/30"
-          : "left-8 right-8 md:left-36 md:right-36 bg-white dark:bg-gray-900 rounded-xl px-6 py-3 border border-slate-300/70 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/30"
+          ? "left-10 right-10 md:left-32 md:right-32 bg-slate-900/90 backdrop-blur-xl rounded-xl px-6 py-3 border border-sky-200/20 shadow-lg shadow-black/40"
+          : "left-8 right-8 md:left-24 md:right-24 bg-slate-900/80 backdrop-blur-xl rounded-xl px-6 py-3 border border-sky-200/20 shadow-lg shadow-black/40"
       }`}
     >
       <div className="flex items-center justify-between">
@@ -66,7 +54,7 @@ export function AdminNavbar() {
           <span className="text-lg font-bold gradient-text">Admin</span>
         </Link>
 
-        <div className="hidden md:flex items-center space-x-6">
+        <div className="hidden md:flex items-center space-x-5">
           {navItems.map((item) => (
             <Link
               key={item.name}
@@ -81,9 +69,6 @@ export function AdminNavbar() {
         </div>
 
         <div className="hidden md:flex items-center space-x-3">
-          <Button variant="ghost" size="sm" onClick={toggleTheme} className="text-muted-foreground hover:text-foreground" aria-label="Toggle theme">
-            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </Button>
           <Link href="/" aria-label="Back to site">
             <Button variant="outline" size="sm" className="border-cyan-500/50 text-cyan-400 hover:bg-cyan-500/10 bg-transparent">
               Back to Site
@@ -110,11 +95,7 @@ export function AdminNavbar() {
               {item.name}
             </Link>
           ))}
-          <div className="flex items-center justify-between pt-4 border-t border-border mt-4">
-            <Button variant="ghost" size="sm" onClick={toggleTheme} className="text-muted-foreground hover:text-foreground">
-              {isDark ? <Sun className="h-4 w-4 mr-2" /> : <Moon className="h-4 w-4 mr-2" />}
-              {isDark ? "Light" : "Dark"}
-            </Button>
+          <div className="flex items-center justify-end pt-4 border-t border-border mt-4">
             <Link href="/" onClick={() => setIsOpen(false)}>
               <Button variant="outline" size="sm">Back to Site</Button>
             </Link>

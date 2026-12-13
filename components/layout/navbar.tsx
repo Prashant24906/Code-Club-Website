@@ -2,29 +2,25 @@
 
 import { useState, useEffect, useRef } from "react"
 import gsap from "gsap"
-import { Menu, X, Shield, Sun, Moon } from "lucide-react"
+import { Menu, X, Shield } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
-// Accent colours cycling with the hero (sky → emerald → violet → rose)
-const ACCENT_CYCLE = ["#38bdf8", "#34d399", "#a78bfa", "#fb7185"]
+// Bright celestial accents harmonizing with the video light beams
+const ACCENT_CYCLE = ["#7dd3fc", "#38bdf8", "#34d399", "#a5b4fc"]
 
 export function Navbar() {
   const [isOpen, setIsOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [accentIndex, setAccentIndex] = useState(0)
-  const [isDark, setIsDark] = useState(true)
   const pathname = usePathname()
   const navRef = useRef<HTMLElement>(null)
   const mobileMenuRef = useRef<HTMLDivElement>(null)
 
-  // Persist + apply saved theme on mount
+  // Ensure cosmic dark theme class is active
   useEffect(() => {
-    const saved = localStorage.getItem("theme") ?? "dark"
-    const dark = saved === "dark"
-    setIsDark(dark)
-    document.documentElement.classList.toggle("dark", dark)
+    document.documentElement.classList.add("dark")
   }, [])
 
   // Scroll shrink
@@ -61,18 +57,11 @@ export function Navbar() {
     }
   }, [isOpen])
 
-  const toggleTheme = () => {
-    const next = !isDark
-    setIsDark(next)
-    localStorage.setItem("theme", next ? "dark" : "light")
-    document.documentElement.classList.toggle("dark", next)
-  }
-
   const accent = ACCENT_CYCLE[accentIndex]
 
-  const glassBg = isDark ? "rgba(8, 12, 24, 0.80)" : "rgba(255, 255, 255, 0.80)"
-  const linkColor = isDark ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.50)"
-  const shadowColor = isDark ? "rgba(0,0,0,0.5)" : "rgba(0,0,0,0.12)"
+  const glassBg = "rgba(10, 18, 36, 0.56)"
+  const linkColor = "rgba(241, 245, 249, 0.88)"
+  const shadowColor = "rgba(2, 6, 23, 0.55)"
 
   const navItems = [
     { name: "Members", href: "/members" },
@@ -99,7 +88,7 @@ export function Navbar() {
             backdropFilter: "blur(20px)",
             WebkitBackdropFilter: "blur(20px)",
             border: `1px solid ${accent}28`,
-            boxShadow: `0 4px 32px ${shadowColor}, 0 0 0 1px ${accent}10, inset 0 1px 0 rgba(255,255,255,${isDark ? "0.05" : "0.6"})`,
+            boxShadow: `0 4px 32px ${shadowColor}, 0 0 0 1px ${accent}10, inset 0 1px 0 rgba(255,255,255,0.08)`,
             transition: "background 0.6s ease, border-color 1s ease, box-shadow 1s ease",
           }}
         >
@@ -167,21 +156,6 @@ export function Navbar() {
 
             {/* ── Desktop right actions ───────────────────────────────── */}
             <div className="hidden lg:flex items-center gap-2">
-              {/* Theme toggle */}
-              <button
-                onClick={toggleTheme}
-                className="p-2 rounded-xl border transition-all duration-300 hover:scale-105"
-                style={{
-                  color: accent,
-                  borderColor: `${accent}30`,
-                  background: `${accent}10`,
-                  boxShadow: `0 0 12px ${accent}15`,
-                }}
-                aria-label="Toggle theme"
-              >
-                {isDark ? <Sun size={15} /> : <Moon size={15} />}
-              </button>
-
               {/* Admin */}
               <Link
                 href="/admin"
@@ -198,16 +172,8 @@ export function Navbar() {
               </Link>
             </div>
 
-            {/* ── Mobile: theme toggle + hamburger ─────────────────────── */}
+            {/* ── Mobile: hamburger ───────────────────────────────────── */}
             <div className="flex lg:hidden items-center gap-2">
-              <button
-                onClick={toggleTheme}
-                className="p-2 rounded-lg border transition-colors duration-200"
-                style={{ color: accent, borderColor: `${accent}30`, background: `${accent}10` }}
-                aria-label="Toggle theme"
-              >
-                {isDark ? <Sun size={16} /> : <Moon size={16} />}
-              </button>
               <button
                 className="p-2 rounded-lg border transition-colors duration-200"
                 style={{ color: accent, borderColor: `${accent}30`, background: `${accent}10` }}
@@ -245,24 +211,6 @@ export function Navbar() {
                   {item.name}
                 </Link>
               ))}
-
-              {/* Mobile theme row */}
-              <div
-                className="flex items-center justify-between px-3 py-2.5 rounded-xl mt-1 border"
-                style={{ borderColor: `${accent}20`, background: `${accent}08` }}
-              >
-                <span className="text-sm font-medium" style={{ color: linkColor }}>
-                  {isDark ? "Dark mode" : "Light mode"}
-                </span>
-                <button
-                  onClick={toggleTheme}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all duration-200"
-                  style={{ color: accent, borderColor: `${accent}40`, background: `${accent}15` }}
-                >
-                  {isDark ? <Sun size={13} /> : <Moon size={13} />}
-                  {isDark ? "Light" : "Dark"}
-                </button>
-              </div>
 
               {/* Mobile admin */}
               <Link

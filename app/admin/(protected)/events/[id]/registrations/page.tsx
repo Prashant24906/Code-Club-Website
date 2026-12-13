@@ -6,22 +6,23 @@ import { Button } from "@/components/ui/button"
 import Link from "next/link"
 import { AdminNavbar } from "@/components/admin/admin-navbar"
 import { ParticleBackground } from "@/components/layout/particle-background"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Loader2, Download, ChevronLeft, Trash2 } from "lucide-react"
-
-type Teammate = { name: string; email: string; phone: string }
-
-type Registration = {
-  _id: string
-  name: string
-  email: string
-  phone: string
-  year: string
-  department: string
-  division: string
-  teamName?: string
-  teammates?: Teammate[]
-  createdAt: string
-}
+import { toast } from "sonner"
+import {
+  listEventRegistrations,
+  deleteEventRegistration,
+  type EventRegistrationRecord,
+} from "@/lib/firebase/firestore-service"
 
 interface Props {
   params: Promise<{ id: string }>
@@ -30,19 +31,21 @@ interface Props {
 export default function RegistrationsPage({ params }: Props) {
   const { id } = use(params)
   const [loading, setLoading] = useState(true)
-  const [registrations, setRegistrations] = useState<Registration[]>([])
+  const [registrations, setRegistrations] = useState<EventRegistrationRecord[]>([])
   const [eventTitle, setEventTitle] = useState("")
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
 
   const fetchRegistrations = useCallback(() => {
-    fetch(`/api/admin/events/${id}/registrations`)
-      .then(res => res.json())
-      .then(data => {
-        if (data.registrations) {
-          setRegistrations(data.registrations)
-          setEventTitle(data.eventTitle || "Event")
-        }
+    setLoading(true)
+    listEventRegistrations(id)
+      .then((data) => {
+        setRegistrations(data.registrations)
+        setEventTitle(data.eventTitle || "Event")
       })
-      .catch(console.error)
+      .catch((err) => {
+        console.error(err)
+        toast.error("Failed to load registrations")
+      })
       .finally(() => setLoading(false))
   }, [id])
 
@@ -50,45 +53,50 @@ export default function RegistrationsPage({ params }: Props) {
     fetchRegistrations()
   }, [fetchRegistrations])
 
-  const deleteRegistration = async (regId: string) => {
-    if (!confirm("Are you sure you want to delete this registration?")) return
+  const confirmDeleteRegistration = async () => {
+    if (!deleteTargetId) return
     try {
-      const res = await fetch(`/api/admin/events/${id}/registrations?regId=${regId}`, { method: "DELETE" })
-      if (res.ok) fetchRegistrations()
-      else alert("Failed to delete registration")
+      await deleteEventRegistration(id, deleteTargetId)
+      setRegistrations((prev) => prev.filter((r) => r._id !== deleteTargetId))
+      toast.success("Registration deleted")
     } catch (err) {
       console.error(err)
-      alert("Error deleting registration")
+      toast.error(err instanceof Error ? err.message : "Failed to delete registration")
+    } finally {
+      setDeleteTargetId(null)
     }
   }
 
   const downloadCSV = () => {
-    // Flatten registrations (1 row per person, including teammates)
     const rows = [
-      ["Reg Date", "Team Name", "Role", "Name", "Email", "Phone", "Year", "Department", "Division"]
+      ["Reg Date", "Team Name", "Role", "Name", "Email", "Phone", "Year", "Department", "Division"],
     ]
 
-    registrations.forEach(reg => {
+    registrations.forEach((reg) => {
       const date = new Date(reg.createdAt).toLocaleString()
       const tName = reg.teamName || ""
-      
-      // Add main registrant (Leader/Individual)
+
       const role = reg.teammates && reg.teammates.length > 0 ? "Leader" : "Individual"
       rows.push([
-        date, tName, role, reg.name, reg.email, reg.phone || "", reg.year || "", reg.department || "", reg.division || ""
+        date,
+        tName,
+        role,
+        reg.name,
+        reg.email,
+        reg.phone || "",
+        reg.year || "",
+        reg.department || "",
+        reg.division || "",
       ])
 
-      // Add teammates
       if (reg.teammates && reg.teammates.length > 0) {
-        reg.teammates.forEach(tm => {
-          rows.push([
-            date, tName, "Member", tm.name, tm.email, tm.phone || "", "", "", ""
-          ])
+        reg.teammates.forEach((tm) => {
+          rows.push([date, tName, "Member", tm.name, tm.email, tm.phone || "", tm.year || "", tm.department || "", tm.division || ""])
         })
       }
     })
 
-    const csvContent = rows.map(r => r.map(v => `"${(v || "").replace(/"/g, '""')}"`).join(",")).join("\n")
+    const csvContent = rows.map((r) => r.map((v) => `"${(v || "").replace(/"/g, '""')}"`).join(",")).join("\n")
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
@@ -103,15 +111,16 @@ export default function RegistrationsPage({ params }: Props) {
       <AdminNavbar />
       <ParticleBackground />
       <div className="mx-auto max-w-7xl px-4 pt-28 pb-8 relative z-10">
-        
         <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <Button asChild variant="ghost" className="mb-2 -ml-4 hover:bg-white/10">
-              <Link href="/admin/events"><ChevronLeft className="h-4 w-4 mr-1"/> Back to Events</Link>
+              <Link href="/admin/events"><ChevronLeft className="h-4 w-4 mr-1" /> Back to Events</Link>
             </Button>
             <h1 className="text-2xl font-bold">Registrations</h1>
-            <h1 className="text-2xl font-bold">Total Registrations: {registrations.length}</h1>
-            <h1 className="text-2xl font-bold">Total Number of students: {registrations.reduce((total, reg) => total + (reg.teammates?.length || 0) + 1, 0)}</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Total Registrations: {registrations.length} · Total Students:{" "}
+              {registrations.reduce((total, reg) => total + (reg.teammates?.length || 0) + 1, 0)}
+            </p>
             <p className="text-muted-foreground">{eventTitle}</p>
           </div>
           <Button onClick={downloadCSV} disabled={loading || registrations.length === 0} className="shrink-0 gap-2">
@@ -149,7 +158,7 @@ export default function RegistrationsPage({ params }: Props) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10">
-                  {registrations.map(reg => (
+                  {registrations.map((reg) => (
                     <tr key={reg._id} className="hover:bg-white/5 transition-colors">
                       <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
                         {new Date(reg.createdAt).toLocaleDateString()}
@@ -187,10 +196,10 @@ export default function RegistrationsPage({ params }: Props) {
                         ) : "—"}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button 
-                          variant="ghost" 
-                          size="icon" 
-                          onClick={() => deleteRegistration(reg._id)}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setDeleteTargetId(reg._id)}
                           className="h-8 w-8 text-muted-foreground hover:text-red-400 hover:bg-red-400/10 transition-colors"
                           title="Delete Registration"
                         >
@@ -205,6 +214,23 @@ export default function RegistrationsPage({ params }: Props) {
           )}
         </Card>
       </div>
+
+      <AlertDialog open={!!deleteTargetId} onOpenChange={(open) => !open && setDeleteTargetId(null)}>
+        <AlertDialogContent className="glass-card">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Registration?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. The participant registration will be permanently removed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={confirmDeleteRegistration}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   )
 }

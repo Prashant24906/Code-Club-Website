@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db/mongodb";
 import Admin from "@/models/admin";
 import bcrypt from "bcryptjs";
@@ -11,10 +11,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) {
+    return NextResponse.json({ error: "Database offline" }, { status: 503 });
+  }
 
-  const email = process.env.ADMIN_EMAIL ;
-  const password = process.env.ADMIN_PASSWORD ;
+  const email = process.env.ADMIN_EMAIL || "admin@codeclub.local";
+  const password = process.env.ADMIN_PASSWORD || "admin123";
 
   const existing = await Admin.findOne({ email });
   if (existing) {

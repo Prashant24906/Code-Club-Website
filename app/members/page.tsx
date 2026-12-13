@@ -1,4 +1,4 @@
-﻿import { Navbar } from "@/components/layout/navbar";
+import { Navbar } from "@/components/layout/navbar";
 import { Members } from "@/components/sections/members";
 import { ParticleBackground } from "@/components/layout/particle-background";
 import { PageHero } from "@/components/layout/page-hero";

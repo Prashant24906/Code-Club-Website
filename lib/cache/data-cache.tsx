@@ -1,28 +1,13 @@
 "use client"
 
-/**
- * Global in-memory data cache for the Code Club site.
- *
- * Fetch strategy (all fire simultaneously on mount):
- *
- *  Phase 1 — simultaneous:
- *    ① GET /api/members?department=Core Leadership   (fast, ~5 docs — instant leadership render)
- *    ② GET /api/members?isHead=true                  (fast, ~10 docs — instant leadership render)
- *    ③ GET /api/communities
- *    ④ GET /api/events?type=upcoming
- *    ⑤ GET /api/events?type=past
- *    ⑥ GET /api/quiz
- *
- *  Phase 2 — single call (fires after Phase 1 resolves):
- *    GET /api/members  → all members in one DB query, grouped client-side into membersByDept
- *
- *  Previously Phase 2 called /api/members/departments then fired N per-dept fetches
- *  (N+1 HTTP requests, 2 serial round-trips). One call saves N–1 requests and 1 RTT.
- *
- * A 5-minute TTL ensures stale data is refreshed automatically.
- */
-
 import { createContext, useContext, useEffect, useRef, useState, useCallback, ReactNode } from "react"
+import {
+  listMembers,
+  listCommunities,
+  listEventsPage,
+  listQuizzes,
+  listQuizResults,
+} from "@/lib/firebase/firestore-service"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -33,6 +18,7 @@ export type Member = {
   department: string
   image: string
   isHead: boolean
+  isCoreLeader?: boolean
 }
 
 export type Community = {
@@ -58,6 +44,13 @@ export type ClubEvent = {
   location?: string
   googleFormLink?: string
   time?: string
+  minTeamSize?: number | null
+  maxTeamSize?: number | null
+  teamNameLabel?: string
+  prizePool?: { position: string; amount: string }[]
+  registrationStartTime?: string | null
+  registrationCloseTime?: string | null
+  whatsappLink?: string
 }
 
 export type EventsPage = {
@@ -88,19 +81,12 @@ export type QuizResult = {
 type CacheEntry<T> = { data: T; fetchedAt: number } | null
 
 interface DataCache {
-  /** Core Leadership members + all isHead leads — available fast from Phase 1 */
   membersLeadership: CacheEntry<Member[]>
-  /**
-   * All members grouped by department name.
-   * Populated department-by-department as Phase 2 fetches complete.
-   * { "Core Leadership": [...], "Tech": [...], "Design": [...] }
-   */
   membersByDept: CacheEntry<Record<string, Member[]>>
   communities: CacheEntry<Community[]>
   upcomingEvents: CacheEntry<EventsPage>
   pastEvents: CacheEntry<EventsPage>
   quizzes: CacheEntry<Quiz[]>
-  /** Per-quiz leaderboard cache, keyed by quizId */
   quizResults: Record<string, CacheEntry<QuizResult[]>>
 }
 
@@ -112,7 +98,7 @@ interface DataCacheContextValue {
 
 // ── Context ────────────────────────────────────────────────────────────────────
 
-const TTL_MS = 5 * 60 * 1_000 // 5 minutes
+const TTL_MS = 5 * 60 * 1_000
 
 const DataCacheContext = createContext<DataCacheContextValue | null>(null)
 
@@ -141,94 +127,62 @@ export function DataCacheProvider({ children }: { children: ReactNode }) {
     fetching.current = true
 
     try {
-      // ── Phase 1: all fire simultaneously ──────────────────────────────────
-      const [coreRes, headsRes, communitiesRes, upcomingRes, pastRes, quizzesRes] =
-        await Promise.allSettled([
-          fetch("/api/members?department=Core Leadership").then((r) => r.json()),
-          fetch("/api/members?isHead=true").then((r) => r.json()),
-          fetch("/api/communities").then((r) => r.json()),
-          fetch("/api/events?page=1&limit=8&type=upcoming").then((r) => r.json()),
-          fetch("/api/events?page=1&limit=8&type=past").then((r) => r.json()),
-          fetch("/api/quiz").then((r) => r.json()),
-        ])
+      const [membersRes, communitiesRes, upcomingRes, pastRes, quizzesRes] = await Promise.allSettled([
+        listMembers(200),
+        listCommunities(50),
+        listEventsPage(1, 8, "upcoming"),
+        listEventsPage(1, 8, "past"),
+        listQuizzes(50),
+      ])
 
       const now = Date.now()
 
-      // Build leadership slice (Core Leadership + all isHead leads, deduped)
-      const coreList: Member[] = coreRes.status === "fulfilled" && Array.isArray(coreRes.value) ? coreRes.value : []
-      const headsList: Member[] = headsRes.status === "fulfilled" && Array.isArray(headsRes.value) ? headsRes.value : []
-      const leadershipIds = new Set(coreList.map((m) => String(m._id)))
-      const merged = [...coreList, ...headsList.filter((m) => !leadershipIds.has(String(m._id)))]
-
-      // Write Phase 1 results immediately so components can render right away
-      setCache((prev) => ({
-        ...prev,
-        membersLeadership: merged.length > 0 ? { data: merged, fetchedAt: now } : null,
-
-        communities:
-          communitiesRes.status === "fulfilled" && Array.isArray(communitiesRes.value)
-            ? { data: communitiesRes.value, fetchedAt: now }
-            : null,
-
-        upcomingEvents:
-          upcomingRes.status === "fulfilled" && upcomingRes.value?.events
-            ? { data: upcomingRes.value, fetchedAt: now }
-            : null,
-
-        pastEvents:
-          pastRes.status === "fulfilled" && pastRes.value?.events
-            ? { data: pastRes.value, fetchedAt: now }
-            : null,
-
-        quizzes:
-          quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value) && quizzesRes.value.length > 0
-            ? {
-                data: quizzesRes.value.reverse().map((q: any) => ({
-                  _id: q._id,
-                  id: q._id || q.id,
-                  title: q.title,
-                  description: q.description,
-                  questions: q.questions || [],
-                })),
-                fetchedAt: now,
-              }
-            : null,
-      }))
-
-      // ── Phase 2: single call — all members at once, grouped client-side ───
-      let allMembersJson: unknown
-      try {
-        allMembersJson = await fetch("/api/members").then((r) => r.json())
-      } catch {
-        return
-      }
-
-      if (!Array.isArray(allMembersJson)) return
+      const allMembers = membersRes.status === "fulfilled" ? membersRes.value : []
+      const leadership = allMembers.filter(
+        (m) => m.department === "Core Leadership" || m.isHead || m.isCoreLeader
+      )
 
       const byDept: Record<string, Member[]> = {}
-      for (const member of allMembersJson as Member[]) {
+      for (const member of allMembers) {
         const dept = member.department || "Uncategorized"
         if (!byDept[dept]) byDept[dept] = []
         byDept[dept].push(member)
       }
 
-      if (Object.keys(byDept).length > 0) {
-        setCache((prev) => ({
-          ...prev,
-          membersByDept: { data: byDept, fetchedAt: Date.now() },
-        }))
-      }
+      setCache((prev) => ({
+        ...prev,
+        membersLeadership: { data: leadership, fetchedAt: now },
+        membersByDept: { data: byDept, fetchedAt: now },
+        communities:
+          communitiesRes.status === "fulfilled"
+            ? { data: communitiesRes.value, fetchedAt: now }
+            : { data: [], fetchedAt: now },
+        upcomingEvents:
+          upcomingRes.status === "fulfilled"
+            ? { data: upcomingRes.value, fetchedAt: now }
+            : { data: { events: [], totalPages: 1, total: 0 }, fetchedAt: now },
+        pastEvents:
+          pastRes.status === "fulfilled"
+            ? { data: pastRes.value, fetchedAt: now }
+            : { data: { events: [], totalPages: 1, total: 0 }, fetchedAt: now },
+        quizzes:
+          quizzesRes.status === "fulfilled"
+            ? { data: quizzesRes.value, fetchedAt: now }
+            : { data: [], fetchedAt: now },
+      }))
     } finally {
       fetching.current = false
     }
   }, [])
 
-  useEffect(() => { prefetch() }, [prefetch])
+  useEffect(() => {
+    void prefetch()
+  }, [prefetch])
 
   const invalidate = useCallback(() => {
     setCache(EMPTY_CACHE)
     fetching.current = false
-    prefetch()
+    void prefetch()
   }, [prefetch])
 
   return (
@@ -246,42 +200,27 @@ export function useDataCache() {
   return ctx
 }
 
-/**
- * Home preview — Core Leadership + isHead leads.
- * Available within ~100ms of mount (Phase 1).
- */
 export function useCachedMembersLeadership() {
   const { cache } = useDataCache()
   return isFresh(cache.membersLeadership) ? cache.membersLeadership.data : null
 }
 
-/**
- * Full members page — all members grouped by department.
- * Available after Phase 2 completes (per-dept calls).
- * Returns null while fetching; updates reactively as depts load.
- */
 export function useCachedMembersByDept() {
   const { cache } = useDataCache()
   return isFresh(cache.membersByDept) ? cache.membersByDept.data : null
 }
 
-/**
- * Flattened member list (for backward compat / any component needing a flat array).
- * Derived from membersByDept — no extra fetch.
- */
 export function useCachedMembers() {
   const { cache } = useDataCache()
   if (!isFresh(cache.membersByDept)) return null
   return Object.values(cache.membersByDept.data).flat()
 }
 
-/** Returns cached communities if fresh, or null if not yet ready */
 export function useCachedCommunities() {
   const { cache } = useDataCache()
   return isFresh(cache.communities) ? cache.communities.data : null
 }
 
-/** Returns cached events page-1 data if fresh, or null if not yet ready */
 export function useCachedEvents() {
   const { cache } = useDataCache()
   return {
@@ -290,54 +229,43 @@ export function useCachedEvents() {
   }
 }
 
-/** Returns cached quiz list if fresh, or null if not yet ready */
 export function useCachedQuizzes(): Quiz[] | null {
   const { cache } = useDataCache()
   return isFresh(cache.quizzes) ? cache.quizzes.data : null
 }
 
-/**
- * Quiz results (leaderboard) cache — keyed by quizId.
- *
- * Usage:
- *   const { results, prefetch, refresh } = useQuizResultsCache(quizId)
- *
- *  - Call `prefetch()` when the user starts the quiz (pre-warms the leaderboard).
- *  - Call `refresh()` after submitting the result (forces a fresh fetch so the
- *    user's new entry is included in the leaderboard they see).
- */
 export function useQuizResultsCache(quizId: string) {
   const { cache, setCache } = useDataCache()
 
   const entry = quizId ? cache.quizResults[quizId] : null
-  const results: QuizResult[] | null = isFresh(entry ?? null) ? (entry as { data: QuizResult[]; fetchedAt: number }).data : null
+  const results: QuizResult[] | null = isFresh(entry ?? null)
+    ? (entry as { data: QuizResult[]; fetchedAt: number }).data
+    : null
 
-  const fetchResults = useCallback(async (force = false) => {
-    if (!quizId) return
-    const current = cache.quizResults[quizId]
-    if (!force && isFresh(current ?? null)) return // already fresh, skip
+  const fetchResults = useCallback(
+    async (force = false) => {
+      if (!quizId) return
+      const current = cache.quizResults[quizId]
+      if (!force && isFresh(current ?? null)) return
 
-    try {
-      const res = await fetch(`/api/quiz-results?quizId=${quizId}`)
-      const data: QuizResult[] = await res.json()
-      setCache((prev) => ({
-        ...prev,
-        quizResults: {
-          ...prev.quizResults,
-          [quizId]: { data, fetchedAt: Date.now() },
-        },
-      }))
-    } catch {
-      // silently ignore — the quiz page falls back to its own leaderboard state
-    }
-  }, [quizId, cache.quizResults, setCache])
+      try {
+        const data = await listQuizResults(quizId, 100)
+        setCache((prev) => ({
+          ...prev,
+          quizResults: {
+            ...prev.quizResults,
+            [quizId]: { data, fetchedAt: Date.now() },
+          },
+        }))
+      } catch {
+        // fallback handled by quiz page
+      }
+    },
+    [quizId, cache.quizResults, setCache]
+  )
 
-  /** Pre-warm: call when the user starts the quiz */
   const prefetch = useCallback(() => fetchResults(false), [fetchResults])
-
-  /** Force-refresh: call after submitting a result to get updated data */
   const refresh = useCallback(() => fetchResults(true), [fetchResults])
 
   return { results, prefetch, refresh }
 }
-

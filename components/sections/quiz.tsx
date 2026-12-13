@@ -7,19 +7,35 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Brain, Trophy, Clock, Users, Play, Settings } from "lucide-react"
 import { useUser } from "@/hooks/use-user"
+import { useFirebase } from "@/lib/firebase/provider"
+import { getSiteSettings, saveSiteSettings } from "@/lib/firebase/firestore-service"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 
 gsap.registerPlugin(ScrollTrigger)
 
 export function Quiz() {
   const ref = useRef<HTMLElement>(null)
-  const { user, loading: userLoading } = useUser()
+  const { user } = useUser()
+  const { isAdmin } = useFirebase()
   const router = useRouter()
   const [quizEnabled, setQuizEnabled] = useState(true)
+  const [eventsEnabled, setEventsEnabled] = useState(true)
+  const [displayCount, setDisplayCount] = useState(0)
   const [showRegistration, setShowRegistration] = useState(false)
   const [showQuiz, setShowQuiz] = useState(false)
   const [currentQuestion, setCurrentQuestion] = useState(0)
   const [showResults, setShowResults] = useState(false)
+
+  useEffect(() => {
+    getSiteSettings()
+      .then((s) => {
+        setQuizEnabled(s.quizEnabled)
+        setEventsEnabled(s.eventsEnabled)
+        setDisplayCount(s.registeredUsersDisplayCount)
+      })
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -31,13 +47,32 @@ export function Quiz() {
     return () => ctx.revert()
   }, [])
 
+  const toggleQuizStatus = async (nextEnabled: boolean) => {
+    try {
+      await saveSiteSettings({
+        quizEnabled: nextEnabled,
+        eventsEnabled,
+        registeredUsersDisplayCount: displayCount,
+      })
+      setQuizEnabled(nextEnabled)
+      toast.success(nextEnabled ? "Quiz section enabled" : "Quiz section disabled")
+    } catch {
+      toast.error("Failed to update quiz status")
+    }
+  }
+
   const sampleQuestions = [
     { question: "What does HTML stand for?", options: ["Hyper Text Markup Language", "High Tech Modern Language", "Home Tool Markup Language", "Hyperlink and Text Markup Language"], correct: 0 },
     { question: "Which of the following is a JavaScript framework?", options: ["React", "HTML", "CSS", "Python"], correct: 0 },
     { question: "What is the purpose of CSS?", options: ["To add interactivity", "To style web pages", "To create databases", "To handle server requests"], correct: 1 },
   ]
 
-  const handleStartQuiz = () => { setShowRegistration(false); setShowQuiz(true); setCurrentQuestion(0); setShowResults(false) }
+  const handleStartQuiz = () => {
+    setShowRegistration(false)
+    setShowQuiz(true)
+    setCurrentQuestion(0)
+    setShowResults(false)
+  }
 
   const handleNextQuestion = () => {
     if (currentQuestion < sampleQuestions.length - 1) {
@@ -56,11 +91,13 @@ export function Quiz() {
             <Brain className="h-16 w-16 text-gray-500 mx-auto mb-6" />
             <h2 className="text-3xl font-bold mb-4 text-gray-400">Quiz Section</h2>
             <p className="text-gray-500 mb-6">The quiz section is currently disabled by the admin.</p>
-            <div className="flex justify-center">
-              <Button onClick={() => setQuizEnabled(true)} className="glass border-purple-500/50 text-purple-400 hover:bg-purple-500/10" variant="outline">
-                <Settings className="h-4 w-4 mr-2" />Enable Quiz (Admin)
-              </Button>
-            </div>
+            {isAdmin && (
+              <div className="flex justify-center">
+                <Button onClick={() => toggleQuizStatus(true)} className="glass border-purple-500/50 text-purple-400 hover:bg-purple-500/10" variant="outline">
+                  <Settings className="h-4 w-4 mr-2" />Enable Quiz (Admin)
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -75,11 +112,13 @@ export function Quiz() {
           <p className="text-xl text-gray-400 max-w-3xl mx-auto text-pretty">Challenge yourself with our coding quizzes and track your progress</p>
         </div>
 
-        <div className="flex justify-center mb-8">
-          <Button onClick={() => setQuizEnabled(false)} className="glass border-red-500/50 text-red-400 hover:bg-red-500/10 mr-4" variant="outline">
-            <Settings className="h-4 w-4 mr-2" />Disable Quiz (Admin)
-          </Button>
-        </div>
+        {isAdmin && (
+          <div className="flex justify-center mb-8">
+            <Button onClick={() => toggleQuizStatus(false)} className="glass border-red-500/50 text-red-400 hover:bg-red-500/10 mr-4" variant="outline">
+              <Settings className="h-4 w-4 mr-2" />Disable Quiz (Admin)
+            </Button>
+          </div>
+        )}
 
         {!showRegistration && !showQuiz && !showResults && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
@@ -90,14 +129,14 @@ export function Quiz() {
                   <div key={text} className="flex items-center space-x-3"><Icon className="h-5 w-5 text-purple-400" /><span>{text}</span></div>
                 ))}
               </div>
-              <Button 
+              <Button
                 onClick={() => {
                   if (!user) {
-                    router.push("/login")
+                    router.push("/login?next=/quiz")
                   } else {
                     setShowRegistration(true)
                   }
-                }} 
+                }}
                 className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:shadow-lg transition-shadow"
               >
                 <Play className="h-4 w-4 mr-2" />{user ? "Start Quiz" : "Login to Start"}
@@ -128,7 +167,7 @@ export function Quiz() {
               <div className="space-y-4">
                 <input type="text" placeholder="Full Name" value={user?.fullName || ""} readOnly className="w-full glass rounded-lg px-4 py-3 text-white placeholder-gray-400 opacity-70 cursor-not-allowed" />
                 <input type="email" placeholder="Email Address" value={user?.email || ""} readOnly className="w-full glass rounded-lg px-4 py-3 text-white placeholder-gray-400 opacity-70 cursor-not-allowed" />
-                <input type="text" placeholder="Username (Roll Number)" value={user?.username || ""} readOnly className="w-full glass rounded-lg px-4 py-3 text-white placeholder-gray-400 opacity-70 cursor-not-allowed" />
+                <input type="text" placeholder="Username" value={user?.username || ""} readOnly className="w-full glass rounded-lg px-4 py-3 text-white placeholder-gray-400 opacity-70 cursor-not-allowed" />
               </div>
               <div className="flex gap-4 mt-6">
                 <Button onClick={handleStartQuiz} className="flex-1 bg-purple-600 hover:bg-purple-700">Start Quiz</Button>
@@ -147,7 +186,7 @@ export function Quiz() {
               </div>
               <div className="mb-6">
                 <div className="w-full bg-gray-700 rounded-full h-2 mb-4">
-                  <div className="bg-gradient-to-r from-purple-600 to-blue-600 h-2 rounded-full transition-all duration-300" style={{ width: `${((currentQuestion + 1) / sampleQuestions.length) * 100}%` }}></div>
+                  <div className="bg-gradient-to-r from-purple-600 to-blue-600 h-2 rounded-full transition-all duration-300" style={{ width: `${((currentQuestion + 1) / sampleQuestions.length) * 100}%` }} />
                 </div>
               </div>
               <div className="mb-8">

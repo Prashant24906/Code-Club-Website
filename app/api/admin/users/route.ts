@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth/jwt";
 import { connectDB } from "@/lib/db/mongodb";
 import User from "@/models/user";
@@ -14,7 +14,8 @@ export async function GET(req: NextRequest) {
   if (!isAdminAuthed(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return NextResponse.json([]);
   const users = await User.find().select("-passwordHash").sort({ createdAt: -1 }).lean();
   return NextResponse.json(users);
 }
@@ -24,7 +25,8 @@ export async function DELETE(req: NextRequest) {
   if (!isAdminAuthed(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return NextResponse.json({ error: "Database offline" }, { status: 503 });
   const { _id } = await req.json();
   await User.findByIdAndDelete(_id);
   return NextResponse.json({ message: "User deleted" });

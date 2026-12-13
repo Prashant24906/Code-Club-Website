@@ -1,10 +1,13 @@
-﻿import { connectDB } from "@/lib/db/mongodb";
+import { connectDB } from "@/lib/db/mongodb";
 import Member from "@/models/members";
 import { checkAuth } from "@/lib/auth/auth-check";
 import { NextRequest } from "next/server";
 
 export async function GET(request: NextRequest) {
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) {
+    return new Response(JSON.stringify([]), { status: 200 });
+  }
   const { searchParams } = request.nextUrl;
   const department = searchParams.get("department");
   const isHead = searchParams.get("isHead");
@@ -23,7 +26,8 @@ export async function POST(request: Request) {
   const authErr = await checkAuth();
   if (authErr) return authErr;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return new Response(JSON.stringify({ error: "Database offline" }), { status: 503 });
   const data = await request.json();
   const member = await Member.create(data);
   return new Response(JSON.stringify(member), { status: 201 });
@@ -33,7 +37,8 @@ export async function PUT(request: Request) {
   const authErr = await checkAuth();
   if (authErr) return authErr;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return new Response(JSON.stringify({ error: "Database offline" }), { status: 503 });
   const { id, ...data } = await request.json();
   const updated = await Member.findByIdAndUpdate(id, { $set: data }, { new: true, runValidators: true });
   return new Response(JSON.stringify(updated), { status: 200 });
@@ -43,7 +48,8 @@ export async function DELETE(request: Request) {
   const authErr = await checkAuth();
   if (authErr) return authErr;
 
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn) return new Response(JSON.stringify({ error: "Database offline" }), { status: 503 });
   const { id } = await request.json();
   await Member.findByIdAndDelete(id);
   return new Response(JSON.stringify({ message: "Deleted" }), { status: 200 });

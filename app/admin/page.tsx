@@ -1,92 +1,298 @@
-﻿"use client"
+"use client"
 
 import { gsap } from "gsap"
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, type FormEvent } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
-import { Settings, Users, Calendar, BarChart3, Shield, Eye, EyeOff, Save, MessageCircle, UserCircle2 } from "lucide-react"
+import {
+  Settings,
+  Users,
+  Calendar,
+  BarChart3,
+  Shield,
+  Save,
+  MessageCircle,
+  UserCircle2,
+  Loader2,
+  LogOut,
+  Lock,
+  Eye,
+  EyeOff,
+  KeyRound,
+  RefreshCw,
+  Send,
+} from "lucide-react"
 import Link from "next/link"
 import { ParticleBackground } from "@/components/layout/particle-background"
 import { AdminNavbar } from "@/components/admin/admin-navbar"
-import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { toast } from "sonner"
+import { useFirebase, BOOTSTRAPPED_ADMIN_EMAIL } from "@/lib/firebase/provider"
+import { getSiteSettings, saveSiteSettings, getAdminStatsCounts } from "@/lib/firebase/firestore-service"
+import { useDataCache } from "@/lib/cache/data-cache"
+
+function formatFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === "object" && err !== null && "code" in err
+      ? String((err as { code?: unknown }).code || "")
+      : ""
+  if (code === "auth/operation-not-allowed") {
+    return "Email/Password sign-in is disabled in Firebase Console. Enable it under Authentication → Sign-in method → Email/Password."
+  }
+  if (
+    code === "auth/invalid-credential" ||
+    code === "auth/wrong-password" ||
+    code === "auth/user-not-found" ||
+    code === "auth/invalid-email"
+  ) {
+    return "Incorrect admin password (or no Firebase password has been set for the admin account yet)."
+  }
+  if (code === "auth/too-many-requests") {
+    return "Too many login attempts. Please wait a moment and try again."
+  }
+  if (code === "auth/requires-recent-login") {
+    return "For security, please sign out and sign back in before updating your password."
+  }
+  if (code === "auth/weak-password") {
+    return "Password must be at least 6 characters."
+  }
+  return err instanceof Error ? err.message : "Authentication failed"
+}
 
 export default function AdminPage() {
-  const [password, setPassword] = useState("")
-  const [showPassword, setShowPassword] = useState(false)
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
+  const {
+    user,
+    authReady,
+    adminChecked,
+    isAdmin,
+    signInWithEmail,
+    sendVerificationEmail,
+    reloadUser,
+    setAdminPassword,
+    logOut,
+  } = useFirebase()
+  const { invalidate } = useDataCache()
+
   const [quizEnabled, setQuizEnabled] = useState(false)
   const [eventsEnabled, setEventsEnabled] = useState(true)
   const [registeredUsersDisplayCount, setRegisteredUsersDisplayCount] = useState(0)
-  const [alertState, setAlertState] = useState({ open: false, title: "", description: "" })
+  const [signingInEmail, setSigningInEmail] = useState(false)
+  const [savingSettings, setSavingSettings] = useState(false)
+
+  const [adminPasswordInput, setAdminPasswordInput] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
+  const [providerDisabled, setProviderDisabled] = useState(false)
+  const [sendingVerification, setSendingVerification] = useState(false)
+  const [refreshingUser, setRefreshingUser] = useState(false)
+
+  const [changePasscode, setChangePasscode] = useState("")
+  const [newPassword, setNewPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
+  const [showNewPassword, setShowNewPassword] = useState(false)
+  const [savingPassword, setSavingPassword] = useState(false)
+
+  const [passcodeStatus, setPasscodeStatus] = useState<"loading" | "unclaimed" | "configured">("loading")
+  const [claimPasscode, setClaimPasscode] = useState("")
+  const [claimPasscodeConfirm, setClaimPasscodeConfirm] = useState("")
+  const [showClaimPasscode, setShowClaimPasscode] = useState(false)
+  const [claimingPasscode, setClaimingPasscode] = useState(false)
 
   const loginRef = useRef<HTMLDivElement>(null)
   const dashboardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!isAuthenticated) return
-    fetch("/api/admin/settings")
-      .then((r) => r.json())
+    if (!isAdmin || !user) return
+    getSiteSettings()
       .then((data) => {
-        setQuizEnabled(data.quizEnabled ?? false)
-        setEventsEnabled(data.eventsEnabled ?? true)
-        setRegisteredUsersDisplayCount(data.registeredUsersDisplayCount ?? 0)
+        setQuizEnabled(data.quizEnabled)
+        setEventsEnabled(data.eventsEnabled)
+        setRegisteredUsersDisplayCount(data.registeredUsersDisplayCount)
       })
       .catch(console.error)
-  }, [isAuthenticated])
 
-  // Check if already authenticated
-  useEffect(() => {
-    fetch("/api/auth/me")
-      .then((res) => setIsAuthenticated(res.ok))
-      .catch(() => setIsAuthenticated(false))
-  }, [])
+    let active = true
+    user
+      .getIdToken()
+      .then((token) =>
+        fetch("/api/admin/password-change-passcode", {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      )
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Failed to check passcode status")
+        return (await res.json()) as { configured?: boolean }
+      })
+      .then((data) => {
+        if (active) {
+          setPasscodeStatus(data.configured ? "configured" : "unclaimed")
+        }
+      })
+      .catch((err) => {
+        console.error(err)
+        if (active) setPasscodeStatus("configured")
+      })
+
+    return () => {
+      active = false
+    }
+  }, [isAdmin, user])
 
   useEffect(() => {
-    if (isAuthenticated === false && loginRef.current) {
+    if (authReady && adminChecked && !isAdmin && loginRef.current) {
       gsap.fromTo(loginRef.current, { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" })
     }
-    if (isAuthenticated === true && dashboardRef.current) {
+    if (isAdmin && dashboardRef.current) {
       gsap.fromTo(dashboardRef.current, { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" })
     }
-  }, [isAuthenticated])
+  }, [authReady, adminChecked, isAdmin])
 
-  const openAlert = (title: string, description: string) => setAlertState({ open: true, title, description })
+  const handlePasswordLogin = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!adminPasswordInput) {
+      toast.error("Please enter the admin password.")
+      return
+    }
+    setSigningInEmail(true)
+    setProviderDisabled(false)
+    try {
+      await signInWithEmail(BOOTSTRAPPED_ADMIN_EMAIL, adminPasswordInput)
+      setAdminPasswordInput("")
+      toast.success("Admin access unlocked!")
+    } catch (err) {
+      const code =
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code?: unknown }).code || "")
+          : ""
+      if (code === "auth/operation-not-allowed") {
+        setProviderDisabled(true)
+      }
+      toast.error(formatFirebaseAuthError(err))
+    } finally {
+      setSigningInEmail(false)
+    }
+  }
 
-  const handleLogin = async () => {
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-    })
-    if (res.ok) {
-      setIsAuthenticated(true)
-    } else {
-      openAlert("Login Failed", "Invalid password.")
+  const handleSendVerification = async () => {
+    setSendingVerification(true)
+    try {
+      await sendVerificationEmail()
+      toast.success("Verification email sent! Check your inbox, then click Refresh Status.")
+    } catch (err) {
+      toast.error(formatFirebaseAuthError(err))
+    } finally {
+      setSendingVerification(false)
+    }
+  }
+
+  const handleRefreshVerification = async () => {
+    setRefreshingUser(true)
+    try {
+      await reloadUser()
+      toast.success("Account status refreshed.")
+    } catch (err) {
+      toast.error(formatFirebaseAuthError(err))
+    } finally {
+      setRefreshingUser(false)
+    }
+  }
+
+  const handleClaimPasscode = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!user) return
+    if (claimPasscode.length < 6) {
+      toast.error("Security passcode must be at least 6 characters.")
+      return
+    }
+    if (claimPasscode !== claimPasscodeConfirm) {
+      toast.error("Security passcodes do not match.")
+      return
+    }
+    setClaimingPasscode(true)
+    try {
+      const idToken = await user.getIdToken()
+      const res = await fetch("/api/admin/password-change-passcode", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ action: "claim", passcode: claimPasscode }),
+      })
+      const data = (await res.json()) as { error?: string }
+      if (!res.ok) {
+        toast.error(data.error || "Failed to save security passcode.")
+        return
+      }
+      setClaimPasscode("")
+      setClaimPasscodeConfirm("")
+      setPasscodeStatus("configured")
+      toast.success("Unique change-password passcode saved and locked!")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save security passcode.")
+    } finally {
+      setClaimingPasscode(false)
+    }
+  }
+
+  const handleUpdateAdminPassword = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!user) return
+    if (!changePasscode) {
+      toast.error("Enter the unique change-password passcode first.")
+      return
+    }
+    if (newPassword.length < 8) {
+      toast.error("Admin password must be at least 8 characters.")
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("Passwords do not match.")
+      return
+    }
+    setSavingPassword(true)
+    try {
+      const idToken = await user.getIdToken()
+      const verifyRes = await fetch("/api/admin/password-change-passcode", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ action: "verify", passcode: changePasscode }),
+      })
+      const verifyData = (await verifyRes.json()) as { valid?: boolean; error?: string }
+      if (!verifyRes.ok || !verifyData.valid) {
+        toast.error(verifyData.error || "Invalid change-password passcode.")
+        return
+      }
+
+      await setAdminPassword(newPassword)
+      setChangePasscode("")
+      setNewPassword("")
+      setConfirmPassword("")
+      toast.success("Firebase admin password updated!")
+    } catch (err) {
+      toast.error(formatFirebaseAuthError(err))
+    } finally {
+      setSavingPassword(false)
     }
   }
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" })
-    setIsAuthenticated(false)
-    setPassword("")
+    await logOut()
+    toast.success("Signed out")
   }
 
   const handleSaveSettings = async () => {
+    setSavingSettings(true)
     try {
-      const res = await fetch("/api/admin/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quizEnabled, eventsEnabled, registeredUsersDisplayCount }),
-      })
-      if (res.ok) {
-        toast.success("Settings saved successfully!")
-      } else {
-        toast.error("Failed to save settings.")
-      }
-    } catch {
-      toast.error("Network error. Please try again.")
+      await saveSiteSettings({ quizEnabled, eventsEnabled, registeredUsersDisplayCount })
+      invalidate()
+      toast.success("Settings saved to Firebase!")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save settings.")
+    } finally {
+      setSavingSettings(false)
     }
   }
 
@@ -97,30 +303,19 @@ export default function AdminPage() {
   const [communitiesCount, setCommunitiesCount] = useState<number | null>(null)
 
   useEffect(() => {
-    if (!isAuthenticated) return
-    async function fetchCounts() {
-      try {
-        const [mRes, eRes, qRes, uRes, cRes] = await Promise.all([
-          fetch("/api/members"),
-          fetch("/api/events"),
-          fetch("/api/quiz"),
-          fetch("/api/admin/users"),
-          fetch("/api/communities"),
-        ])
-        const [mData, eData, qData, uData, cData] = await Promise.all([
-          mRes.json(), eRes.json(), qRes.json(), uRes.json(), cRes.json(),
-        ])
-        setMembersCount(Array.isArray(mData) ? mData.length : (mData?.count ?? 0))
-        setEventsCount(Array.isArray(eData) ? eData.length : (eData?.count ?? 0))
-        setQuizzesCount(Array.isArray(qData) ? qData.length : (qData?.length ?? (qData?.count ?? 0)))
-        setUsersCount(Array.isArray(uData) ? uData.length : 0)
-        setCommunitiesCount(Array.isArray(cData) ? cData.length : 0)
-      } catch (err) {
+    if (!isAdmin) return
+    getAdminStatsCounts()
+      .then((counts) => {
+        setMembersCount(counts.members)
+        setEventsCount(counts.events)
+        setQuizzesCount(counts.quizzes)
+        setUsersCount(counts.users)
+        setCommunitiesCount(counts.communities)
+      })
+      .catch((err) => {
         console.error("Failed to fetch admin stats:", err)
-      }
-    }
-    fetchCounts()
-  }, [isAuthenticated])
+      })
+  }, [isAdmin])
 
   const stats = [
     { label: "Club Members", value: membersCount != null ? String(membersCount) : "—", icon: Users, color: "text-cyan-400" },
@@ -130,15 +325,23 @@ export default function AdminPage() {
     { label: "Communities", value: communitiesCount != null ? String(communitiesCount) : "—", icon: MessageCircle, color: "text-green-400" },
   ]
 
-  if (isAuthenticated === null) {
+  const hasPasswordLinked = Boolean(user?.providerData?.some((p) => p.providerId === "password"))
+  const needsEmailVerification =
+    Boolean(user) &&
+    user?.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase() &&
+    !user?.emailVerified
+
+  if (!authReady || !adminChecked) {
     return (
-      <main className="relative min-h-screen flex items-center justify-center">
-        <p className="text-muted-foreground">Checking auth...</p>
+      <main className="relative min-h-screen flex flex-col items-center justify-center gap-3">
+        <ParticleBackground />
+        <Loader2 className="h-8 w-8 animate-spin text-sky-400" />
+        <p className="text-muted-foreground text-sm">Checking Firebase admin access…</p>
       </main>
     )
   }
 
-  if (!isAuthenticated) {
+  if (!isAdmin) {
     return (
       <main className="relative min-h-screen">
         <AdminNavbar />
@@ -146,30 +349,118 @@ export default function AdminPage() {
         <div className="container mx-auto px-4 pt-28 pb-20">
           <div ref={loginRef} className="max-w-md mx-auto">
             <Card className="glass-card p-8">
-              <div className="text-center mb-8">
+              <div className="text-center mb-6">
                 <Shield className="h-16 w-16 text-cyan-400 mx-auto mb-4" />
                 <h1 className="text-3xl font-bold text-foreground">Admin Access</h1>
-                <p className="text-muted-foreground mt-2">Enter your credentials to continue</p>
+                <p className="text-muted-foreground mt-2 text-sm">
+                  Enter the admin password to manage events, communities, quizzes, and members.
+                </p>
               </div>
-              <div className="space-y-4">
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Admin Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full glass rounded-lg px-4 py-3 pr-12 text-foreground placeholder-muted-foreground bg-background/50"
-                    onKeyDown={(e) => e.key === "Enter" && handleLogin()}
-                  />
-                  <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
+
+              {needsEmailVerification ? (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 leading-relaxed">
+                    Verify <span className="font-semibold text-white">{user?.email}</span> once to unlock Firebase admin permissions.
+                  </div>
+                  <Button
+                    onClick={handleSendVerification}
+                    disabled={sendingVerification}
+                    className="w-full bg-cyan-600 hover:bg-cyan-700"
+                  >
+                    {sendingVerification ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
+                    {sendingVerification ? "Sending…" : "Send Verification Email"}
+                  </Button>
+                  <Button
+                    onClick={handleRefreshVerification}
+                    disabled={refreshingUser}
+                    variant="outline"
+                    className="w-full"
+                  >
+                    {refreshingUser ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                    {refreshingUser ? "Refreshing…" : "I've Verified — Refresh Status"}
+                  </Button>
+                  <Button onClick={handleLogout} variant="outline" className="w-full">
+                    <LogOut className="h-4 w-4 mr-2" />
+                    Sign Out
+                  </Button>
                 </div>
-                <Button onClick={handleLogin} className="w-full bg-cyan-600 hover:bg-cyan-700">
-                  <Shield className="h-4 w-4 mr-2" />
-                  Access Admin Panel
-                </Button>
-              </div>
+              ) : (
+                <div className="space-y-5">
+                  {user && (
+                    <div className="rounded-xl border border-sky-400/20 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-200 text-center">
+                      Signed in as <span className="font-semibold text-white">{user.email}</span>. Enter the admin password to switch to admin access.
+                    </div>
+                  )}
+
+                  <form onSubmit={handlePasswordLogin} className="space-y-4">
+                    <div>
+                      <label htmlFor="admin-password" className="block text-xs font-medium text-slate-300 mb-1.5">
+                        Admin Password
+                      </label>
+                      <div className="relative">
+                        <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="admin-password"
+                          type={showPassword ? "text" : "password"}
+                          autoComplete="current-password"
+                          autoFocus
+                          value={adminPasswordInput}
+                          onChange={(e) => setAdminPasswordInput(e.target.value)}
+                          placeholder="Enter admin password"
+                          required
+                          className="w-full rounded-lg pl-10 pr-10 py-2.5 text-sm text-foreground bg-background/50 border border-cyan-500/30 focus:outline-none focus:border-cyan-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="submit"
+                      disabled={signingInEmail}
+                      className="w-full bg-cyan-600 hover:bg-cyan-700 flex items-center justify-center gap-2"
+                    >
+                      {signingInEmail ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                      {signingInEmail ? "Verifying…" : "Sign In"}
+                    </Button>
+                  </form>
+
+                  {providerDisabled && (
+                    <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-xs text-amber-100 space-y-2 leading-relaxed">
+                      <p className="font-semibold text-amber-200">
+                        One-time Firebase Console setup required:
+                      </p>
+                      <ol className="list-decimal list-inside space-y-1 text-amber-100/90">
+                        <li>
+                          Open{" "}
+                          <a
+                            href="https://console.firebase.google.com/project/gen-lang-client-0503540729/authentication/providers"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline text-cyan-300 hover:text-cyan-200 font-medium"
+                          >
+                            Firebase Authentication → Sign-in method
+                          </a>{" "}
+                          and enable <strong>Email/Password</strong>.
+                        </li>
+                        <li>
+                          Sign in once at{" "}
+                          <Link href="/login?next=/admin" className="underline text-cyan-300 hover:text-cyan-200 font-medium">
+                            /login
+                          </Link>{" "}
+                          with {BOOTSTRAPPED_ADMIN_EMAIL}, then set your password in the Admin Dashboard.
+                        </li>
+                      </ol>
+                    </div>
+                  )}
+                </div>
+              )}
             </Card>
           </div>
         </div>
@@ -200,9 +491,14 @@ export default function AdminPage() {
 
           {/* Settings Panel */}
           <div className="glass-card rounded-2xl p-8 mb-8">
-            <div className="flex items-center mb-8">
-              <Settings className="h-6 w-6 text-cyan-400 mr-3" />
-              <h2 className="text-2xl font-bold text-foreground">System Settings</h2>
+            <div className="flex items-center justify-between flex-wrap gap-3 mb-8">
+              <div className="flex items-center">
+                <Settings className="h-6 w-6 text-cyan-400 mr-3" />
+                <h2 className="text-2xl font-bold text-foreground">System Settings</h2>
+              </div>
+              {user?.email && (
+                <span className="text-xs text-muted-foreground">Signed in as {user.email}</span>
+              )}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               <div className="space-y-4">
@@ -236,13 +532,154 @@ export default function AdminPage() {
             </div>
             <div className="flex justify-between mt-8">
               <Button onClick={handleLogout} variant="outline" className="border-red-500/50 text-red-400 hover:bg-red-500/10">
-                Logout
+                Sign Out
               </Button>
-              <Button onClick={handleSaveSettings} className="bg-green-600 hover:bg-green-700">
+              <Button onClick={handleSaveSettings} disabled={savingSettings} className="bg-green-600 hover:bg-green-700">
                 <Save className="h-4 w-4 mr-2" />
-                Save Settings
+                {savingSettings ? "Saving…" : "Save Settings"}
               </Button>
             </div>
+          </div>
+
+          {/* Admin Password Credential Setup */}
+          <div className="glass-card rounded-2xl p-8 mb-8">
+            <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+              <div className="flex items-center">
+                <KeyRound className="h-6 w-6 text-cyan-400 mr-3" />
+                <div>
+                  <h2 className="text-xl font-bold text-foreground">
+                    {hasPasswordLinked ? "Update Firebase Admin Password" : "Set Firebase Admin Password"}
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    {passcodeStatus === "unclaimed"
+                      ? "Set your one-time unique security passcode to protect future admin password changes."
+                      : hasPasswordLinked
+                        ? "Enter the unique security passcode to change your Firebase admin login password."
+                        : "Enter the unique security passcode to set your Firebase admin login password."}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {passcodeStatus === "loading" ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
+                <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+                Checking passcode protection…
+              </div>
+            ) : passcodeStatus === "unclaimed" ? (
+              <form onSubmit={handleClaimPasscode} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                <div>
+                  <label htmlFor="claim-passcode" className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Unique Change-Password Passcode
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="claim-passcode"
+                      type={showClaimPasscode ? "text" : "password"}
+                      autoComplete="off"
+                      value={claimPasscode}
+                      onChange={(e) => setClaimPasscode(e.target.value)}
+                      placeholder="Enter unique passcode"
+                      minLength={6}
+                      required
+                      className="w-full glass rounded-lg pl-4 pr-10 py-2 text-sm text-foreground bg-background/50 border border-cyan-500/30 focus:outline-none focus:border-cyan-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowClaimPasscode((prev) => !prev)}
+                      aria-label={showClaimPasscode ? "Hide passcode" : "Show passcode"}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      {showClaimPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="claim-passcode-confirm" className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Confirm Passcode
+                  </label>
+                  <input
+                    id="claim-passcode-confirm"
+                    type={showClaimPasscode ? "text" : "password"}
+                    autoComplete="off"
+                    value={claimPasscodeConfirm}
+                    onChange={(e) => setClaimPasscodeConfirm(e.target.value)}
+                    placeholder="Re-enter passcode"
+                    minLength={6}
+                    required
+                    className="w-full glass rounded-lg px-4 py-2 text-sm text-foreground bg-background/50 border border-cyan-500/30 focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <Button type="submit" disabled={claimingPasscode} className="bg-cyan-600 hover:bg-cyan-700">
+                  {claimingPasscode ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Lock className="h-4 w-4 mr-2" />}
+                  {claimingPasscode ? "Locking…" : "Save & Lock Passcode"}
+                </Button>
+              </form>
+            ) : (
+              <form onSubmit={handleUpdateAdminPassword} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+                <div>
+                  <label htmlFor="change-passcode" className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Security Passcode
+                  </label>
+                  <input
+                    id="change-passcode"
+                    type="password"
+                    autoComplete="off"
+                    value={changePasscode}
+                    onChange={(e) => setChangePasscode(e.target.value)}
+                    placeholder="Enter change passcode"
+                    required
+                    className="w-full glass rounded-lg px-4 py-2 text-sm text-foreground bg-background/50 border border-cyan-500/30 focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="new-admin-password" className="block text-xs font-medium text-slate-300 mb-1.5">
+                    New Password (min 8 chars)
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="new-admin-password"
+                      type={showNewPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="••••••••"
+                      minLength={8}
+                      required
+                      className="w-full glass rounded-lg pl-4 pr-10 py-2 text-sm text-foreground bg-background/50 border border-cyan-500/30 focus:outline-none focus:border-cyan-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      aria-label={showNewPassword ? "Hide password" : "Show password"}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="confirm-admin-password" className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Confirm Password
+                  </label>
+                  <input
+                    id="confirm-admin-password"
+                    type={showNewPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="••••••••"
+                    minLength={8}
+                    required
+                    className="w-full glass rounded-lg px-4 py-2 text-sm text-foreground bg-background/50 border border-cyan-500/30 focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <Button type="submit" disabled={savingPassword} className="bg-cyan-600 hover:bg-cyan-700">
+                  {savingPassword ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <KeyRound className="h-4 w-4 mr-2" />}
+                  {savingPassword ? "Updating…" : hasPasswordLinked ? "Update Password" : "Set Password"}
+                </Button>
+              </form>
+            )}
           </div>
 
           {/* Direct Links */}
@@ -285,18 +722,6 @@ export default function AdminPage() {
           </div>
         </div>
       </div>
-
-      <AlertDialog open={alertState.open} onOpenChange={(open) => setAlertState((prev) => ({ ...prev, open }))}>
-        <AlertDialogContent className="glass-card">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{alertState.title}</AlertDialogTitle>
-            <AlertDialogDescription>{alertState.description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction>OK</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </main>
   )
 }

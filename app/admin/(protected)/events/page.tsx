@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { useEffect, useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
@@ -18,11 +18,17 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { useDropzone } from "react-dropzone"
-import { Calendar } from "@/components/ui/calendar"
-import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
-import { CalendarIcon, X } from "lucide-react"
+import { X } from "lucide-react"
+import { toast } from "sonner"
 import ImageCropperDialog from "@/components/admin/image-cropper-dialog"
 import { EventType } from "@/types"
+import {
+  listAllEvents,
+  createEvent,
+  updateEvent,
+  deleteEventDoc,
+} from "@/lib/firebase/firestore-service"
+import { useDataCache } from "@/lib/cache/data-cache"
 
 export default function EventsAdminPage() {
   type EventImageRatio = "square" | "portrait"
@@ -68,6 +74,9 @@ export default function EventsAdminPage() {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [addUploading, setAddUploading] = useState(false)
   const [editUploading, setEditUploading] = useState(false)
+  const [aImageUrlInput, setAImageUrlInput] = useState("")
+  const [eImageUrlInput, setEImageUrlInput] = useState("")
+  const { invalidate } = useDataCache()
 
   /** Upload a base64 dataUrl to Cloudinary via our server route and return the secure URL */
   async function uploadToCloudinary(dataUrl: string): Promise<string | null> {
@@ -87,98 +96,91 @@ export default function EventsAdminPage() {
   }
 
   useEffect(() => {
-    fetch("/api/events")
-      .then((res) => res.json())
-      .then((data: EventType[]) => setEvents(data))
-      .catch((err) => console.error("Failed to fetch events:", err))
+    listAllEvents()
+      .then((data) => setEvents(data as EventType[]))
+      .catch((err) => {
+        console.error("Failed to fetch events:", err)
+        toast.error("Failed to load events")
+      })
   }, [])
 
   const addEvent = async () => {
     if (!aTitle.trim() || !aDate.trim() || !aDescription.trim()) return
 
-    const newEvent: EventType = {
-      title: aTitle.trim(),
-      date: aDate,
-      location: aLocation.trim() || undefined,
-      description: aDescription.trim(),
-      images: aImages,
-      googleFormLink: aGoogleForm.trim() || undefined,
-      image: aImages[0] || "", // legacy compat
-      minTeamSize: aMinTeam ? Number(aMinTeam) : undefined,
-      maxTeamSize: aMaxTeam ? Number(aMaxTeam) : undefined,
-      teamNameLabel: aTeamLabel.trim() || undefined,
-      prizePool: aPrizePool.filter(p => p.position.trim() && p.amount.trim()),
-      registrationStartTime: aRegistrationStart ? new Date(aRegistrationStart).toISOString() : null,
-      registrationCloseTime: aRegistrationClose ? new Date(aRegistrationClose).toISOString() : null,
-      whatsappLink: aWhatsAppLink.trim() || undefined,
-    }
-
     try {
-      const res = await fetch("/api/events", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newEvent),
+      const createdEvent = await createEvent({
+        title: aTitle.trim(),
+        date: aDate,
+        location: aLocation.trim() || undefined,
+        description: aDescription.trim(),
+        images: aImages,
+        googleFormLink: aGoogleForm.trim() || undefined,
+        image: aImages[0] || "",
+        minTeamSize: aMinTeam ? Number(aMinTeam) : undefined,
+        maxTeamSize: aMaxTeam ? Number(aMaxTeam) : undefined,
+        teamNameLabel: aTeamLabel.trim() || undefined,
+        prizePool: aPrizePool.filter((p) => p.position.trim() && p.amount.trim()),
+        registrationStartTime: aRegistrationStart ? new Date(aRegistrationStart).toISOString() : null,
+        registrationCloseTime: aRegistrationClose ? new Date(aRegistrationClose).toISOString() : null,
+        whatsappLink: aWhatsAppLink.trim() || undefined,
       })
-      const createdEvent = await res.json()
-      setEvents((prev) => [createdEvent, ...prev])
+      setEvents((prev) => [createdEvent as EventType, ...prev])
+      invalidate()
       resetAddForm()
+      toast.success("Event created!")
     } catch (err) {
       console.error("Failed to add event:", err)
+      toast.error(err instanceof Error ? err.message : "Failed to add event")
     }
   }
 
   const saveEdit = async () => {
     if (!editingId || !eTitle.trim() || !eDate.trim() || !eDescription.trim()) return
 
-    const updatedEvent: Partial<EventType> = {
-      title: eTitle.trim(),
-      date: eDate,
-      location: eLocation.trim() || undefined,
-      description: eDescription.trim(),
-      images: eImages,
-      googleFormLink: eGoogleForm.trim() || undefined,
-      image: eImages[0] || "", // legacy compat
-      minTeamSize: eMinTeam ? Number(eMinTeam) : undefined,
-      maxTeamSize: eMaxTeam ? Number(eMaxTeam) : undefined,
-      teamNameLabel: eTeamLabel.trim() || undefined,
-      prizePool: ePrizePool.filter(p => p.position.trim() && p.amount.trim()),
-      registrationStartTime: eRegistrationStart ? new Date(eRegistrationStart).toISOString() : null,
-      registrationCloseTime: eRegistrationClose ? new Date(eRegistrationClose).toISOString() : null,
-      whatsappLink: eWhatsAppLink.trim() || undefined,
-    }
-
     try {
-      const res = await fetch("/api/events", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: editingId, ...updatedEvent }),
+      const updated = await updateEvent(editingId, {
+        title: eTitle.trim(),
+        date: eDate,
+        location: eLocation.trim() || undefined,
+        description: eDescription.trim(),
+        images: eImages,
+        googleFormLink: eGoogleForm.trim() || undefined,
+        image: eImages[0] || "",
+        minTeamSize: eMinTeam ? Number(eMinTeam) : undefined,
+        maxTeamSize: eMaxTeam ? Number(eMaxTeam) : undefined,
+        teamNameLabel: eTeamLabel.trim() || undefined,
+        prizePool: ePrizePool.filter((p) => p.position.trim() && p.amount.trim()),
+        registrationStartTime: eRegistrationStart ? new Date(eRegistrationStart).toISOString() : null,
+        registrationCloseTime: eRegistrationClose ? new Date(eRegistrationClose).toISOString() : null,
+        whatsappLink: eWhatsAppLink.trim() || undefined,
       })
-      const updated = await res.json()
-      setEvents((prev) => prev.map((e) => (e._id === editingId ? updated : e)))
+      setEvents((prev) => prev.map((e) => (e._id === editingId ? (updated as EventType) : e)))
+      invalidate()
       setEditOpen(false)
       resetEditForm()
+      toast.success("Event updated!")
     } catch (err) {
       console.error("Failed to update event:", err)
+      toast.error(err instanceof Error ? err.message : "Failed to update event")
     }
   }
 
   const deleteEvent = async () => {
     if (!pendingDeleteId) return
     try {
-      await fetch("/api/events", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: pendingDeleteId }),
-      })
+      await deleteEventDoc(pendingDeleteId)
       setEvents((prev) => prev.filter((e) => e._id !== pendingDeleteId))
+      invalidate()
       if (editingId === pendingDeleteId) {
         setEditOpen(false)
         resetEditForm()
       }
       setDeleteDialogOpen(false)
       setPendingDeleteId(null)
+      toast.success("Event deleted")
     } catch (err) {
       console.error("Failed to delete event:", err)
+      toast.error(err instanceof Error ? err.message : "Failed to delete event")
     }
   }
 
@@ -268,21 +270,12 @@ export default function EventsAdminPage() {
     accept: { "image/*": [] },
   })
 
-  function formatYmd(date: Date) {
-    const y = date.getFullYear()
-    const m = String(date.getMonth() + 1).padStart(2, "0")
-    const d = String(date.getDate()).padStart(2, "0")
-    return `${y}-${m}-${d}`
-  }
   function parseYmd(s: string): Date | null {
     if (!s) return null
     const [y, m, d] = s.split("-").map((v) => Number(v))
     if (!y || !m || !d) return null
     return new Date(y, m - 1, d)
   }
-
-  const addSelectedDate = useMemo(() => (aDate ? (parseYmd(aDate) ?? undefined) : undefined), [aDate])
-  const editSelectedDate = useMemo(() => (eDate ? (parseYmd(eDate) ?? undefined) : undefined), [eDate])
 
   const addCanSave = useMemo(() => {
     return aTitle.trim() !== "" && aDate.trim() !== "" && aDescription.trim() !== ""
@@ -467,6 +460,31 @@ export default function EventsAdminPage() {
               Uploading to Cloudinary…
             </div>
           )}
+
+          <div className="flex gap-2">
+            <input
+              value={aImageUrlInput}
+              onChange={(e) => setAImageUrlInput(e.target.value)}
+              placeholder="Or paste image URL (https://...)"
+              className="glass rounded-md px-3 py-2 flex-1 text-sm"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const url = aImageUrlInput.trim()
+                if (!url) return
+                if (url.length > 1000) {
+                  toast.error("Image URL must be 1000 characters or fewer")
+                  return
+                }
+                setAImages((prev) => [...prev, url])
+                setAImageUrlInput("")
+              }}
+            >
+              Add URL
+            </Button>
+          </div>
 
           {aImages.length > 0 && (
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
@@ -671,7 +689,7 @@ export default function EventsAdminPage() {
           const url = await uploadToCloudinary(dataUrl)
           setAddUploading(false)
           if (url) setAImages(prev => [...prev, url])
-          else alert("Image upload failed. Please try again.")
+          else toast.error("Cloudinary upload failed — please paste an image URL instead.")
         }}
         aspect={ratioAspect(aImageRatio)}
         outputWidth={ratioOutput(aImageRatio).w}
@@ -688,7 +706,7 @@ export default function EventsAdminPage() {
           const url = await uploadToCloudinary(dataUrl)
           setEditUploading(false)
           if (url) setEImages(prev => [...prev, url])
-          else alert("Image upload failed. Please try again.")
+          else toast.error("Cloudinary upload failed — please paste an image URL instead.")
         }}
         aspect={ratioAspect(eImageRatio)}
         outputWidth={ratioOutput(eImageRatio).w}
@@ -746,6 +764,31 @@ export default function EventsAdminPage() {
                 Uploading to Cloudinary…
               </div>
             )}
+
+            <div className="flex gap-2">
+              <input
+                value={eImageUrlInput}
+                onChange={(ev) => setEImageUrlInput(ev.target.value)}
+                placeholder="Or paste image URL (https://...)"
+                className="glass rounded-md px-3 py-2 flex-1 text-sm"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const url = eImageUrlInput.trim()
+                  if (!url) return
+                  if (url.length > 1000) {
+                    toast.error("Image URL must be 1000 characters or fewer")
+                    return
+                  }
+                  setEImages((prev) => [...prev, url])
+                  setEImageUrlInput("")
+                }}
+              >
+                Add URL
+              </Button>
+            </div>
 
             {eImages.length > 0 && (
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
